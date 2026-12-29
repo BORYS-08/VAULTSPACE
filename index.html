@@ -3,13 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VaultSpace — Built-In Word & PDF Suite</title>
+  <title>VaultSpace — Built-In Word, PDF & Vision AI Suite</title>
 
   <!-- Tailwind CSS & Lucide Icons -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
 
-  <!-- Document & PDF Engine CDNs -->
+  <!-- Security & Document/PDF Engine CDNs -->
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
@@ -67,9 +68,13 @@
     .doc-editor {
       outline: none;
       min-height: 76vh;
-      line-height: 1.6;
+      line-height: 1.65;
       transform-origin: top center;
       transition: transform 0.15s ease, background-color 0.2s ease, color 0.2s ease;
+    }
+    .doc-editor.drag-over {
+      border-color: #8b5cf6 !important;
+      box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.35);
     }
     .doc-editor h1 { font-size: 2rem; font-weight: 700; margin: 1rem 0 0.5rem; line-height: 1.25; }
     .doc-editor h2 { font-size: 1.5rem; font-weight: 600; margin: 0.9rem 0 0.45rem; line-height: 1.3; }
@@ -96,7 +101,30 @@
     .doc-editor ol { list-style-type: decimal; padding-left: 1.6rem; margin-bottom: 0.75rem; }
     .doc-editor a { color: #a78bfa; text-decoration: underline; }
     .doc-editor hr { border: none; border-top: 1px solid #2d2d3b; margin: 1.25rem 0; }
-    .doc-editor img { max-width: 100%; height: auto; border-radius: 0.5rem; margin: 0.75rem 0; }
+    .doc-editor img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 0.5rem;
+      margin: 0.75rem 0;
+      cursor: pointer;
+      transition: box-shadow 0.15s ease;
+    }
+    .doc-editor img.selected-img {
+      outline: 2px solid #8b5cf6;
+      outline-offset: 3px;
+      box-shadow: 0 0 24px rgba(139, 92, 246, 0.35);
+    }
+    .doc-editor .checklist-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+      margin: 0.35rem 0;
+    }
+    .doc-editor .checklist-item input[type="checkbox"] {
+      margin-top: 0.32rem;
+      accent-color: #8b5cf6;
+      cursor: pointer;
+    }
     .doc-editor table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
     .doc-editor th, .doc-editor td { border: 1px solid #2d2d3b; padding: 0.5rem 0.75rem; min-width: 60px; }
     .doc-editor th { font-weight: 600; background: rgba(139, 92, 246, 0.14); }
@@ -140,7 +168,10 @@
     .paper-mode .page-break::after { background: #ffffff; color: #7c3aed; }
 
     /* AI Markdown Styling */
-    .ai-md h1, .ai-md h2, .ai-md h3 { font-weight: 600; color: #ffffff; margin: 0.45rem 0 0.25rem; }
+    .ai-md h1, .ai-md h2, .ai-md h3 { font-weight: 600; color: #ffffff; margin: 0.5rem 0 0.25rem; }
+    .ai-md h1 { font-size: 0.95rem; }
+    .ai-md h2 { font-size: 0.85rem; }
+    .ai-md h3 { font-size: 0.78rem; }
     .ai-md p { margin-bottom: 0.45rem; }
     .ai-md p:last-child { margin-bottom: 0; }
     .ai-md ul { list-style-type: disc; padding-left: 1.25rem; margin-bottom: 0.45rem; }
@@ -163,11 +194,14 @@
     }
     .ai-md pre code { background: transparent; padding: 0; }
     .ai-md strong { color: #ffffff; font-weight: 600; }
+    .ai-md table { width: 100%; border-collapse: collapse; margin: 0.5rem 0; font-size: 11px; }
+    .ai-md th, .ai-md td { border: 1px solid #2d2d3b; padding: 0.3rem 0.45rem; text-align: left; }
+    .ai-md th { background: rgba(139, 92, 246, 0.14); color: #fff; }
   </style>
 </head>
 <body class="h-screen w-screen flex flex-col select-none bg-oled-black text-zinc-100">
 
-  <!-- ==================== 1. STRICT ZERO-HINT LOGIN GATE ==================== -->
+  <!-- ==================== 1. LOGIN GATE ==================== -->
   <div id="loginGate" class="fixed inset-0 z-50 flex items-center justify-center bg-black p-4">
     <div class="w-full max-w-md bg-oled-panel border border-oled-border rounded-2xl shadow-2xl p-6 sm:p-8 relative overflow-hidden">
       <div class="absolute -top-28 -right-28 w-56 h-56 bg-violet-600/15 rounded-full blur-3xl pointer-events-none"></div>
@@ -180,7 +214,7 @@
           </div>
           <div>
             <h1 class="text-xl font-bold text-white tracking-tight">VaultSpace</h1>
-            <p class="text-xs text-zinc-400">Encrypted File Vault · Word & PDF Suite</p>
+            <p class="text-xs text-zinc-400">Encrypted File Vault · Word, PDF & Vision AI</p>
           </div>
         </div>
 
@@ -247,34 +281,29 @@
       </div>
 
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <!-- PDF Tools Button -->
         <button id="openPdfToolsBtn"
-          class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-oled-card hover:bg-oled-hover text-zinc-200 border border-oled-border transition flex items-center gap-1.5" title="PDF Converter & Toolbox">
+          class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-oled-card hover:bg-oled-hover text-zinc-200 border border-oled-border transition flex items-center gap-1.5" title="Word & PDF Converter Toolbox">
           <i data-lucide="file-cog" class="w-3.5 h-3.5 text-violet-400"></i>
-          <span class="hidden md:inline">PDF Tools</span>
+          <span class="hidden md:inline">Word / PDF Tools</span>
         </button>
 
-        <!-- Master Edit Mode Pill -->
         <button id="editModeBtn"
           class="px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-medium border transition flex items-center gap-1.5 bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20">
           <i data-lucide="lock" id="editModeIcon" class="w-3.5 h-3.5"></i>
           <span id="editModeText">Viewer Mode</span>
         </button>
 
-        <!-- Admin Console & Audit Logs (Owner Only) -->
         <button id="adminBtn" class="hidden px-2.5 py-1.5 rounded-xl text-xs font-medium text-zinc-200 hover:text-white bg-oled-card hover:bg-oled-hover border border-oled-border transition flex items-center gap-1.5" title="Owner Admin Console & Audit Reports">
           <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-violet-400"></i>
           <span class="hidden md:inline">Admin & Logs</span>
         </button>
 
-        <!-- Vault AI Toggle -->
         <button id="toggleAiBtn"
           class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-violet-600/20 text-violet-300 border border-violet-500/30 hover:bg-violet-600/30 transition flex items-center gap-1.5">
           <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
           <span class="hidden md:inline">Vault AI</span>
         </button>
 
-        <!-- 1-Click Panic Lock (Ctrl+Shift+L) -->
         <button id="panicLockBtn"
           class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white shadow-sm shadow-rose-600/30 transition flex items-center gap-1.5" title="Panic Lock (Ctrl+Shift+L)">
           <i data-lucide="shield-off" class="w-3.5 h-3.5"></i>
@@ -286,13 +315,12 @@
     <!-- MAIN WORKSPACE BODY -->
     <div class="flex-1 flex min-h-0 relative overflow-hidden">
 
-      <!-- LEFT SIDEBAR: TWO DIRECTORIES & FILE EXPLORER -->
+      <!-- LEFT SIDEBAR -->
       <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-30 w-72 sm:w-80 bg-oled-panel border-r border-oled-border flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out">
-        <!-- Two Directories Switcher -->
         <div class="p-3 border-b border-oled-border space-y-1.5">
           <div class="flex items-center justify-between px-2 mb-1">
             <span class="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">Directories</span>
-            <span id="sidebarModeTag" class="text-[10px] font-mono text-violet-400">Sandbox</span>
+            <span id="sidebarModeTag" class="text-[10px] font-mono text-violet-400">Cloud</span>
           </div>
           <button data-dir="dir1" class="dir-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition bg-violet-600/15 text-violet-300 border border-violet-500/35">
             <span class="flex items-center gap-2.5 truncate">
@@ -310,7 +338,6 @@
           </button>
         </div>
 
-        <!-- Actions, Search & Filter Pills -->
         <div class="p-3 border-b border-oled-border space-y-2.5">
           <div class="grid grid-cols-3 gap-1.5">
             <button id="newDocBtn" class="py-2 px-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-medium transition flex items-center justify-center gap-1 shadow-sm shadow-violet-600/20" title="Create New Word Document">
@@ -328,7 +355,7 @@
 
           <div class="relative">
             <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-2.5"></i>
-            <input id="fileSearchInput" type="text" placeholder="Search directory..."
+            <input id="fileSearchInput" type="text" placeholder="Search title or doc content..."
               class="w-full pl-8 pr-3 py-2 rounded-xl bg-black border border-oled-border text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-violet-500" />
           </div>
 
@@ -339,10 +366,8 @@
           </div>
         </div>
 
-        <!-- File List -->
         <div id="fileListContainer" class="flex-1 overflow-y-auto p-2.5 space-y-1.5 select-text"></div>
 
-        <!-- Storage Meter Footer -->
         <div class="p-3 border-t border-oled-border bg-black/60 space-y-1.5">
           <div class="flex items-center justify-between text-[11px]">
             <span class="text-zinc-400 flex items-center gap-1.5"><i data-lucide="hard-drive" class="w-3 h-3 text-violet-400"></i> Vault Storage</span>
@@ -354,10 +379,9 @@
         </div>
       </aside>
 
-      <!-- Mobile Sidebar Backdrop -->
       <div id="sidebarBackdrop" class="hidden fixed inset-0 bg-black/80 z-20 lg:hidden"></div>
 
-      <!-- CENTER PANEL: WORD EDITOR / FILE VIEWER -->
+      <!-- CENTER PANEL -->
       <main class="flex-1 flex flex-col min-w-0 bg-black overflow-hidden">
 
         <!-- Empty State -->
@@ -365,8 +389,8 @@
           <div class="w-16 h-16 rounded-2xl bg-oled-panel border border-oled-border flex items-center justify-center mb-4 shadow-lg shadow-violet-600/10">
             <i data-lucide="folder-open" class="w-8 h-8 text-violet-400"></i>
           </div>
-          <h2 class="text-lg font-semibold text-white mb-1">Select a file or open PDF Tools</h2>
-          <p class="text-sm text-zinc-400 max-w-md mb-5">Browse both directories in Viewer Mode, or unlock Edit Mode with your Master Password to write Word docs, import/export true <code>.docx</code>, and convert PDFs.</p>
+          <h2 class="text-lg font-semibold text-white mb-1">Select a file or open Word / PDF Tools</h2>
+          <p class="text-sm text-zinc-400 max-w-md mb-5">Browse both directories in Viewer Mode, or unlock Edit Mode to edit Word docs with pasted images, run Vision AI image verification & OCR, and convert Word ↔ PDF.</p>
           <div class="flex flex-wrap items-center justify-center gap-2">
             <button id="emptyNewDocBtn" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-medium transition flex items-center gap-1.5">
               <i data-lucide="file-plus-2" class="w-4 h-4"></i> New Word Doc
@@ -375,7 +399,7 @@
               <i data-lucide="file-up" class="w-4 h-4 text-violet-400"></i> Import .docx
             </button>
             <button id="emptyPdfToolsBtn" class="px-4 py-2 rounded-xl bg-oled-card hover:bg-oled-hover text-zinc-200 border border-oled-border text-xs font-medium transition flex items-center gap-1.5">
-              <i data-lucide="file-cog" class="w-4 h-4 text-violet-400"></i> PDF Tools
+              <i data-lucide="file-cog" class="w-4 h-4 text-violet-400"></i> Word / PDF Tools
             </button>
           </div>
         </div>
@@ -389,14 +413,18 @@
               <input id="docTitleInput" type="text" readonly
                 class="bg-transparent text-sm sm:text-base font-semibold text-white focus:outline-none focus:bg-black focus:px-2 py-0.5 rounded-lg w-full max-w-md truncate" />
               <span id="unsavedDot" class="hidden shrink-0 text-[11px] font-medium text-amber-400 flex items-center gap-1">
-                <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Unsaved
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> <span id="saveStatusText">Unsaved</span>
               </span>
             </div>
 
             <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <span id="docStats" class="text-[11px] text-zinc-400 hidden xl:inline font-mono">0 words · 0 chars</span>
 
-              <!-- Zoom Selector (75% - 150%) -->
+              <label class="hidden md:flex items-center gap-1 text-[11px] text-zinc-400 cursor-pointer px-2 py-1 rounded-lg bg-oled-card border border-oled-border" title="Auto-save 2.5s after typing">
+                <input type="checkbox" id="autoSaveToggle" checked class="accent-violet-500 w-3 h-3 cursor-pointer" />
+                <span>Auto-Save</span>
+              </label>
+
               <select id="zoomSelect" class="bg-oled-card border border-oled-border rounded-lg px-2 py-1.5 text-xs text-zinc-200 focus:outline-none hidden sm:block" title="Editor Zoom">
                 <option value="0.75">75%</option>
                 <option value="1" selected>100%</option>
@@ -404,7 +432,6 @@
                 <option value="1.5">150%</option>
               </select>
 
-              <!-- A4 Paper / OLED Canvas Toggle -->
               <button id="togglePaperBtn" class="px-2.5 py-1.5 rounded-lg bg-oled-card hover:bg-oled-hover text-zinc-300 border border-oled-border text-xs flex items-center gap-1.5" title="Toggle A4 Paper Sheet / Dark OLED Canvas">
                 <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-violet-400"></i>
                 <span id="paperToggleLabel" class="hidden sm:inline">A4 Paper</span>
@@ -415,9 +442,10 @@
                 <button id="exportMenuBtn" class="px-2.5 py-1.5 rounded-lg bg-oled-card hover:bg-oled-hover text-zinc-200 border border-oled-border text-xs font-medium flex items-center gap-1.5">
                   <i data-lucide="download" class="w-3.5 h-3.5"></i> Export
                 </button>
-                <div id="exportDropdown" class="hidden absolute right-0 mt-1.5 w-56 bg-oled-panel border border-oled-border rounded-xl shadow-2xl py-1 z-30 text-xs">
+                <div id="exportDropdown" class="hidden absolute right-0 mt-1.5 w-60 bg-oled-panel border border-oled-border rounded-xl shadow-2xl py-1 z-30 text-xs">
                   <button data-export="docx" class="export-opt w-full text-left px-3 py-2 hover:bg-oled-hover text-zinc-100 flex items-center gap-2"><i data-lucide="file-type" class="w-3.5 h-3.5 text-violet-400"></i> True Microsoft Word (.docx)</button>
                   <button data-export="pdf" class="export-opt w-full text-left px-3 py-2 hover:bg-oled-hover text-zinc-100 flex items-center gap-2"><i data-lucide="file-text" class="w-3.5 h-3.5 text-rose-400"></i> Download PDF (.pdf)</button>
+                  <button data-export="print_pdf" class="export-opt w-full text-left px-3 py-2 hover:bg-oled-hover text-zinc-100 flex items-center gap-2"><i data-lucide="printer" class="w-3.5 h-3.5 text-sky-400"></i> Vector Print-to-PDF (Crisp Text)</button>
                   <button data-export="save_pdf_vault" class="export-opt w-full text-left px-3 py-2 hover:bg-oled-hover text-emerald-300 flex items-center gap-2"><i data-lucide="folder-plus" class="w-3.5 h-3.5 text-emerald-400"></i> Save PDF Copy to Vault</button>
                   <div class="my-1 border-t border-oled-border"></div>
                   <button data-export="html" class="export-opt w-full text-left px-3 py-2 hover:bg-oled-hover text-zinc-300 flex items-center gap-2"><i data-lucide="code" class="w-3.5 h-3.5 text-zinc-400"></i> Web Page (.html)</button>
@@ -425,7 +453,6 @@
                 </div>
               </div>
 
-              <!-- Save Button -->
               <button id="saveDocBtn" disabled
                 class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-medium flex items-center gap-1.5 transition" title="Save (Ctrl+S)">
                 <i data-lucide="save" class="w-3.5 h-3.5"></i> Save
@@ -435,7 +462,7 @@
 
           <!-- Viewer Mode Banner -->
           <div id="readOnlyBanner" class="px-4 py-2 bg-amber-500/10 border-b border-amber-500/20 flex items-center justify-between gap-2 text-xs text-amber-200 shrink-0">
-            <span class="flex items-center gap-2"><i data-lucide="lock" class="w-3.5 h-3.5 text-amber-400"></i> Viewer Mode (Read-Only). Unlock Edit Mode to modify or save changes.</span>
+            <span class="flex items-center gap-2"><i data-lucide="lock" class="w-3.5 h-3.5 text-amber-400"></i> Viewer Mode (Read-Only). Click any image to inspect/verify with Vision AI, or unlock Edit Mode to edit.</span>
             <button id="bannerUnlockBtn" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-medium transition shrink-0">Unlock Edit Mode</button>
           </div>
 
@@ -504,18 +531,44 @@
 
             <button data-cmd="insertUnorderedList" class="tb-btn p-1.5 rounded-lg hover:bg-oled-hover" title="Bullet List"><i data-lucide="list" class="w-3.5 h-3.5"></i></button>
             <button data-cmd="insertOrderedList" class="tb-btn p-1.5 rounded-lg hover:bg-oled-hover" title="Numbered List"><i data-lucide="list-ordered" class="w-3.5 h-3.5"></i></button>
+            <button id="insertChecklistBtn" class="p-1.5 rounded-lg hover:bg-oled-hover" title="Insert Checklist Item"><i data-lucide="check-square" class="w-3.5 h-3.5"></i></button>
             <button data-cmd="indent" class="tb-btn p-1.5 rounded-lg hover:bg-oled-hover" title="Indent"><i data-lucide="indent-increase" class="w-3.5 h-3.5"></i></button>
             <button data-cmd="outdent" class="tb-btn p-1.5 rounded-lg hover:bg-oled-hover" title="Outdent"><i data-lucide="indent-decrease" class="w-3.5 h-3.5"></i></button>
 
             <div class="w-px h-4 bg-oled-border mx-1"></div>
 
             <button id="insertTableBtn" class="p-1.5 rounded-lg hover:bg-oled-hover" title="Insert Table"><i data-lucide="table" class="w-3.5 h-3.5"></i></button>
-            <button id="insertImageBtn" class="p-1.5 rounded-lg hover:bg-oled-hover" title="Insert Image"><i data-lucide="image-plus" class="w-3.5 h-3.5"></i></button>
+            <button id="insertImageBtn" class="p-1.5 rounded-lg hover:bg-oled-hover" title="Insert Image (or Paste / Drag & Drop)"><i data-lucide="image-plus" class="w-3.5 h-3.5"></i></button>
             <input type="file" id="hiddenDocImageInput" accept="image/*" class="hidden" />
             <button id="insertPageBreakBtn" class="p-1.5 rounded-lg hover:bg-oled-hover" title="Insert Page Break"><i data-lucide="separator-horizontal" class="w-3.5 h-3.5"></i></button>
             <button id="insertLinkBtn" class="p-1.5 rounded-lg hover:bg-oled-hover" title="Insert Link"><i data-lucide="link" class="w-3.5 h-3.5"></i></button>
             <button id="toggleFindBarBtn" class="p-1.5 rounded-lg hover:bg-oled-hover" title="Find & Replace"><i data-lucide="replace" class="w-3.5 h-3.5"></i></button>
             <button data-cmd="removeFormat" class="tb-btn p-1.5 rounded-lg hover:bg-oled-hover text-rose-400" title="Clear Formatting"><i data-lucide="eraser" class="w-3.5 h-3.5"></i></button>
+          </div>
+
+          <!-- IMAGE INSPECTOR & AI VERIFICATION BAR (Shown when clicking any image in doc) -->
+          <div id="imgInspectorBar" class="hidden px-4 py-2 bg-violet-950/35 border-b border-violet-500/35 flex flex-wrap items-center gap-1.5 text-xs shrink-0">
+            <span class="text-violet-300 font-medium flex items-center gap-1.5 mr-1">
+              <i data-lucide="scan-eye" class="w-3.5 h-3.5"></i> Image Selected
+            </span>
+            <button id="imgVerifyAiBtn" class="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-medium flex items-center gap-1 transition">
+              <i data-lucide="sparkles" class="w-3 h-3"></i> Identify & Verify (AI)
+            </button>
+            <button id="imgOcrInsertBtn" class="px-2.5 py-1 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-white font-medium flex items-center gap-1 transition">
+              <i data-lucide="file-text" class="w-3 h-3"></i> OCR → Insert Text
+            </button>
+            <div class="w-px h-4 bg-violet-500/30 mx-1"></div>
+            <span class="text-zinc-400 text-[11px]">Size:</span>
+            <button data-imgsize="25%" class="img-size-btn px-2 py-0.5 rounded bg-oled-card hover:bg-oled-hover border border-oled-border text-zinc-200">25%</button>
+            <button data-imgsize="50%" class="img-size-btn px-2 py-0.5 rounded bg-oled-card hover:bg-oled-hover border border-oled-border text-zinc-200">50%</button>
+            <button data-imgsize="75%" class="img-size-btn px-2 py-0.5 rounded bg-oled-card hover:bg-oled-hover border border-oled-border text-zinc-200">75%</button>
+            <button data-imgsize="100%" class="img-size-btn px-2 py-0.5 rounded bg-oled-card hover:bg-oled-hover border border-oled-border text-zinc-200">100%</button>
+            <div class="w-px h-4 bg-violet-500/30 mx-1"></div>
+            <button data-imgalign="left" class="img-align-btn px-2 py-0.5 rounded bg-oled-card hover:bg-oled-hover border border-oled-border text-zinc-200" title="Align Left">L</button>
+            <button data-imgalign="center" class="img-align-btn px-2 py-0.5 rounded bg-oled-card hover:bg-oled-hover border border-oled-border text-zinc-200" title="Center">C</button>
+            <button data-imgalign="right" class="img-align-btn px-2 py-0.5 rounded bg-oled-card hover:bg-oled-hover border border-oled-border text-zinc-200" title="Align Right">R</button>
+            <button id="imgDeleteBtn" class="px-2 py-0.5 rounded bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 border border-rose-500/30 ml-1">Remove</button>
+            <button id="closeImgInspectorBtn" class="ml-auto p-1 text-zinc-400 hover:text-white"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
           </div>
 
           <!-- Find & Replace Bar -->
@@ -538,30 +591,38 @@
 
         <!-- UPLOADED FILE PREVIEWER -->
         <div id="uploadPreviewer" class="hidden flex-1 flex flex-col min-h-0">
-          <div class="px-4 py-3 bg-oled-panel border-b border-oled-border flex items-center justify-between gap-2 shrink-0">
+          <div class="px-4 py-3 bg-oled-panel border-b border-oled-border flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div class="flex items-center gap-2.5 min-w-0">
               <span id="uploadDirBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-violet-500/15 text-violet-300 border border-violet-500/30">My Files</span>
               <h3 id="uploadFileName" class="text-sm font-semibold text-white truncate"></h3>
               <span id="uploadFileMeta" class="text-xs text-zinc-400 hidden sm:inline"></span>
             </div>
-            <button id="downloadUploadBtn" class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-medium flex items-center gap-1.5 shrink-0">
-              <i data-lucide="download" class="w-3.5 h-3.5"></i> Download
-            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="uploadVerifyImgBtn" class="hidden px-3 py-1.5 rounded-lg bg-violet-600/25 hover:bg-violet-600/40 text-violet-200 border border-violet-500/40 text-xs font-medium flex items-center gap-1.5">
+                <i data-lucide="scan-eye" class="w-3.5 h-3.5"></i> Identify & Verify (AI)
+              </button>
+              <button id="uploadOcrToDocBtn" class="hidden px-3 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-white text-xs font-medium flex items-center gap-1.5">
+                <i data-lucide="file-text" class="w-3.5 h-3.5"></i> OCR → Word Doc
+              </button>
+              <button id="downloadUploadBtn" class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-medium flex items-center gap-1.5">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> Download
+              </button>
+            </div>
           </div>
           <div id="uploadPreviewBody" class="flex-1 overflow-auto p-4 sm:p-6 flex items-center justify-center bg-black select-text"></div>
         </div>
       </main>
 
-      <!-- RIGHT PANEL: EPHEMERAL VAULT AI ASSISTANT -->
-      <aside id="aiPanel" class="hidden w-full sm:w-96 bg-oled-panel border-l border-oled-border flex flex-col shrink-0 z-20 fixed sm:static inset-y-0 right-0">
+      <!-- RIGHT PANEL: EPHEMERAL MULTIMODAL VAULT AI ASSISTANT -->
+      <aside id="aiPanel" class="hidden w-full sm:w-[400px] bg-oled-panel border-l border-oled-border flex flex-col shrink-0 z-20 fixed sm:static inset-y-0 right-0">
         <div class="p-3.5 border-b border-oled-border flex items-center justify-between">
           <div>
             <div class="flex items-center gap-2">
               <i data-lucide="sparkles" class="w-4 h-4 text-violet-400"></i>
-              <h3 class="text-sm font-semibold text-white">Vault AI — Session Only</h3>
+              <h3 class="text-sm font-semibold text-white">Vault AI — Unrestricted + Vision</h3>
             </div>
             <span class="inline-flex items-center gap-1 mt-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-violet-500/10 text-violet-300 border border-violet-500/25">
-              <i data-lucide="clock" class="w-2.5 h-2.5"></i> Zero Persistence • Wipes on Lock
+              <i data-lucide="clock" class="w-2.5 h-2.5"></i> Ephemeral · Text + Image Verification
             </span>
           </div>
           <div class="flex items-center gap-1">
@@ -575,25 +636,40 @@
         </div>
 
         <div class="px-3.5 py-2.5 border-b border-oled-border space-y-2.5 bg-black/50">
+          <!-- Mode Switcher: Open Assistant vs Document Context -->
+          <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black border border-oled-border text-[11px]">
+            <button id="aiModeOpenBtn" type="button" class="py-1 rounded-lg font-medium bg-violet-600 text-white transition">Open Assistant</button>
+            <button id="aiModeDocBtn" type="button" class="py-1 rounded-lg font-medium text-zinc-400 hover:text-white transition">Doc + Images Context</button>
+          </div>
+
           <label class="flex items-center justify-between cursor-pointer">
             <span class="text-xs text-zinc-300 flex items-center gap-1.5">
-              <i data-lucide="paperclip" class="w-3.5 h-3.5 text-violet-400"></i> Attach open Word document
+              <i data-lucide="paperclip" class="w-3.5 h-3.5 text-violet-400"></i> Attach open doc & images
             </span>
             <input type="checkbox" id="shareDocToggle" checked class="accent-violet-500 w-4 h-4 rounded cursor-pointer" />
           </label>
+
           <div class="flex flex-wrap gap-1.5">
+            <button data-chip="Identify and verify every detail, text, object, or potential inconsistency in the attached image(s)." class="ai-chip text-[11px] px-2.5 py-1 rounded-full bg-violet-600/20 hover:bg-violet-600/35 text-violet-200 border border-violet-500/30 transition">Verify Images</button>
             <button data-chip="Fix grammar, spelling, and clarity in this document." class="ai-chip text-[11px] px-2.5 py-1 rounded-full bg-oled-card hover:bg-violet-600/30 text-zinc-300 hover:text-violet-200 border border-oled-border transition">Fix Grammar</button>
-            <button data-chip="Summarize the key points of this document concisely." class="ai-chip text-[11px] px-2.5 py-1 rounded-full bg-oled-card hover:bg-violet-600/30 text-zinc-300 hover:text-violet-200 border border-oled-border transition">Summarize</button>
-            <button data-chip="Rewrite this content in a formal, academic tone suitable for college submission." class="ai-chip text-[11px] px-2.5 py-1 rounded-full bg-oled-card hover:bg-violet-600/30 text-zinc-300 hover:text-violet-200 border border-oled-border transition">Make Academic</button>
-            <button data-chip="Format this content as clean, structured college study notes with headings and bullet points." class="ai-chip text-[11px] px-2.5 py-1 rounded-full bg-oled-card hover:bg-violet-600/30 text-zinc-300 hover:text-violet-200 border border-oled-border transition">Format as Notes</button>
+            <button data-chip="Summarize the key points of this document thoroughly." class="ai-chip text-[11px] px-2.5 py-1 rounded-full bg-oled-card hover:bg-violet-600/30 text-zinc-300 hover:text-violet-200 border border-oled-border transition">Summarize</button>
+            <button data-chip="Rewrite this content in a formal, publication-ready academic tone." class="ai-chip text-[11px] px-2.5 py-1 rounded-full bg-oled-card hover:bg-violet-600/30 text-zinc-300 hover:text-violet-200 border border-oled-border transition">Make Academic</button>
+            <button data-chip="Format this content as structured study notes with headings, formulas, and bullet points." class="ai-chip text-[11px] px-2.5 py-1 rounded-full bg-oled-card hover:bg-violet-600/30 text-zinc-300 hover:text-violet-200 border border-oled-border transition">Format Notes</button>
           </div>
         </div>
 
         <div id="aiMessagesContainer" class="flex-1 overflow-y-auto p-3.5 space-y-3 select-text"></div>
 
+        <!-- Pending Image Attachments Bar -->
+        <div id="aiPendingImagesBar" class="hidden px-3 py-2 border-t border-oled-border bg-black/80 flex items-center gap-2 overflow-x-auto"></div>
+
         <form id="aiChatForm" class="p-3 border-t border-oled-border bg-oled-panel">
           <div class="flex items-end gap-2">
-            <textarea id="aiPromptInput" rows="2" placeholder="Ask Vault AI anything..."
+            <button type="button" id="aiAttachImgBtn" class="p-2.5 rounded-xl bg-oled-card hover:bg-oled-hover text-violet-300 border border-oled-border transition shrink-0" title="Attach image to identify/verify (or paste Ctrl+V)">
+              <i data-lucide="image-plus" class="w-4 h-4"></i>
+            </button>
+            <input type="file" id="aiImageFileInput" accept="image/*" multiple class="hidden" />
+            <textarea id="aiPromptInput" rows="2" placeholder="Ask anything, or paste/attach an image to verify..."
               class="flex-1 resize-none rounded-xl bg-black border border-oled-border px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-violet-500"></textarea>
             <button type="submit" id="aiSendBtn" class="p-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white transition shrink-0">
               <i data-lucide="send" class="w-4 h-4"></i>
@@ -606,28 +682,58 @@
 
   <!-- ==================== 3. MODALS ==================== -->
 
-  <!-- BUILT-IN PDF CONVERTER & TOOLBOX MODAL -->
+  <!-- BUILT-IN WORD & PDF CONVERTER TOOLBOX MODAL -->
   <div id="pdfToolsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
-    <div class="w-full max-w-2xl max-h-[88vh] bg-oled-panel border border-oled-border rounded-2xl flex flex-col shadow-2xl overflow-hidden">
+    <div class="w-full max-w-3xl max-h-[88vh] bg-oled-panel border border-oled-border rounded-2xl flex flex-col shadow-2xl overflow-hidden">
       <div class="px-5 py-4 border-b border-oled-border flex items-center justify-between">
         <div class="flex items-center gap-2.5">
           <i data-lucide="file-cog" class="w-5 h-5 text-violet-400"></i>
-          <h3 class="text-base font-semibold text-white">PDF Converter & Toolbox</h3>
+          <h3 class="text-base font-semibold text-white">Word & PDF Converter Toolbox</h3>
         </div>
         <button class="close-modal text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
 
       <!-- Toolbox Tabs -->
-      <div class="px-5 pt-3 border-b border-oled-border flex gap-2 text-xs">
-        <button data-pdftab="pdf2doc" class="pdf-tab-btn px-3.5 py-2 rounded-t-xl font-medium bg-oled-card text-violet-300 border-t border-x border-oled-border">PDF → Word Doc</button>
+      <div class="px-5 pt-3 border-b border-oled-border flex flex-wrap gap-2 text-xs">
+        <button data-pdftab="word2pdf" class="pdf-tab-btn px-3.5 py-2 rounded-t-xl font-medium bg-oled-card text-violet-300 border-t border-x border-oled-border">Word → PDF</button>
+        <button data-pdftab="pdf2doc" class="pdf-tab-btn px-3.5 py-2 rounded-t-xl font-medium text-zinc-400 hover:text-white">PDF → Word (.docx)</button>
         <button data-pdftab="img2pdf" class="pdf-tab-btn px-3.5 py-2 rounded-t-xl font-medium text-zinc-400 hover:text-white">Images → PDF</button>
         <button data-pdftab="mergepdf" class="pdf-tab-btn px-3.5 py-2 rounded-t-xl font-medium text-zinc-400 hover:text-white">Merge PDFs</button>
       </div>
 
       <div class="flex-1 overflow-y-auto p-5 text-xs space-y-4">
-        <!-- Tool 1: PDF -> Editable Word Doc -->
-        <div id="pdfTab_pdf2doc" class="space-y-4">
-          <p class="text-zinc-400">Extract text page-by-page from any PDF and open it straight inside the Word editor.</p>
+        <!-- Tool 0: Word -> PDF -->
+        <div id="pdfTab_word2pdf" class="space-y-4">
+          <p class="text-zinc-400">Convert any Vault Word document or <code>.docx</code> file from disk into an A4 PDF — with embedded images preserved.</p>
+          <div class="grid sm:grid-cols-2 gap-3">
+            <div class="p-3.5 rounded-xl bg-black border border-oled-border space-y-2">
+              <label class="block font-medium text-zinc-200">Option A: Pick Vault Word Doc</label>
+              <select id="word2pdfVaultSelect" class="w-full px-3 py-2 rounded-lg bg-oled-panel border border-oled-border text-zinc-200 focus:outline-none">
+                <option value="">-- Select a Word Doc in Vault --</option>
+              </select>
+            </div>
+            <div class="p-3.5 rounded-xl bg-black border border-oled-border space-y-2">
+              <label class="block font-medium text-zinc-200">Option B: Upload .docx from Disk</label>
+              <input id="word2pdfFileInput" type="file" accept=".docx" class="w-full text-zinc-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-violet-600 file:text-white file:text-xs cursor-pointer" />
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="dlWord2PdfBtn" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-medium flex items-center gap-1.5">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> Convert & Download PDF
+            </button>
+            <button id="saveWord2PdfVaultBtn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium flex items-center gap-1.5">
+              <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i> Save PDF to Vault
+            </button>
+            <button id="printWord2PdfBtn" class="px-4 py-2 rounded-xl bg-oled-card hover:bg-oled-hover text-zinc-200 border border-oled-border font-medium flex items-center gap-1.5">
+              <i data-lucide="printer" class="w-3.5 h-3.5 text-sky-400"></i> Vector Print-to-PDF
+            </button>
+          </div>
+          <div id="word2pdfStatus" class="text-zinc-400"></div>
+        </div>
+
+        <!-- Tool 1: PDF -> Editable Word Doc / .docx -->
+        <div id="pdfTab_pdf2doc" class="hidden space-y-4">
+          <p class="text-zinc-400">Extract text (plus Vision AI OCR for scanned/image PDFs) and open inside the Word Editor or download a real <code>.docx</code>.</p>
           <div class="grid sm:grid-cols-2 gap-3">
             <div class="p-3.5 rounded-xl bg-black border border-oled-border space-y-2">
               <label class="block font-medium text-zinc-200">Option A: Upload PDF from Disk</label>
@@ -640,23 +746,30 @@
               </select>
             </div>
           </div>
+          <label class="flex items-center gap-2 text-zinc-300 cursor-pointer">
+            <input id="pdf2docOcrToggle" type="checkbox" checked class="accent-violet-500 w-3.5 h-3.5" />
+            <span>Auto-run Vision AI OCR on scanned / image-only pages (up to 10 pages)</span>
+          </label>
           <div class="flex flex-wrap items-center gap-2">
             <button id="runPdf2DocBtn" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-medium flex items-center gap-1.5">
-              <i data-lucide="wand-2" class="w-3.5 h-3.5"></i> Extract Text
+              <i data-lucide="wand-2" class="w-3.5 h-3.5"></i> Convert PDF
             </button>
             <button id="saveExtractedToVaultBtn" class="hidden px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium flex items-center gap-1.5">
               <i data-lucide="file-edit" class="w-3.5 h-3.5"></i> Open in Word Editor
             </button>
+            <button id="dlExtractedDocxBtn" class="hidden px-4 py-2 rounded-xl bg-oled-card hover:bg-oled-hover text-violet-300 border border-violet-500/40 font-medium flex items-center gap-1.5">
+              <i data-lucide="file-type" class="w-3.5 h-3.5"></i> Download .docx
+            </button>
           </div>
           <div id="pdf2docStatus" class="text-zinc-400"></div>
-          <textarea id="pdf2docPreview" rows="8" readonly placeholder="Extracted text will appear here..."
+          <textarea id="pdf2docPreview" rows="8" readonly placeholder="Extracted content will appear here..."
             class="hidden w-full p-3 rounded-xl bg-black border border-oled-border text-zinc-200 font-mono text-[11px] focus:outline-none"></textarea>
         </div>
 
         <!-- Tool 2: Images -> PDF (With Reorder) -->
         <div id="pdfTab_img2pdf" class="hidden space-y-4">
-          <p class="text-zinc-400">Select multiple JPG/PNG images, reorder them, and merge into a single A4 PDF.</p>
-          <input id="img2pdfInput" type="file" accept="image/png,image/jpeg" multiple
+          <p class="text-zinc-400">Select multiple JPG/PNG/WebP images, reorder them, and merge into a single A4 PDF.</p>
+          <input id="img2pdfInput" type="file" accept="image/png,image/jpeg,image/webp" multiple
             class="w-full p-3 rounded-xl bg-black border border-dashed border-oled-borderLight text-zinc-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-violet-600 file:text-white file:text-xs cursor-pointer" />
           <div id="img2pdfList" class="space-y-1.5 max-h-48 overflow-y-auto"></div>
           <div class="flex flex-wrap items-center gap-2">
@@ -673,9 +786,23 @@
 
         <!-- Tool 3: Merge PDFs -->
         <div id="pdfTab_mergepdf" class="hidden space-y-4">
-          <p class="text-zinc-400">Select 2 or more PDF files to combine them into a single PDF document.</p>
-          <input id="mergePdfInput" type="file" accept="application/pdf" multiple
-            class="w-full p-3 rounded-xl bg-black border border-dashed border-oled-borderLight text-zinc-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-violet-600 file:text-white file:text-xs cursor-pointer" />
+          <p class="text-zinc-400">Select 2 or more PDFs (from disk or Vault), reorder them, and combine into a single PDF.</p>
+          <div class="grid sm:grid-cols-2 gap-3">
+            <div class="p-3 rounded-xl bg-black border border-oled-border space-y-2">
+              <label class="block font-medium text-zinc-200">Add PDFs from Disk</label>
+              <input id="mergePdfInput" type="file" accept="application/pdf" multiple
+                class="w-full text-zinc-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-violet-600 file:text-white file:text-xs cursor-pointer" />
+            </div>
+            <div class="p-3 rounded-xl bg-black border border-oled-border space-y-2">
+              <label class="block font-medium text-zinc-200">Add PDF from Vault</label>
+              <div class="flex gap-1.5">
+                <select id="mergePdfVaultSelect" class="flex-1 px-2.5 py-1.5 rounded-lg bg-oled-panel border border-oled-border text-zinc-200 focus:outline-none">
+                  <option value="">-- Select Vault PDF --</option>
+                </select>
+                <button type="button" id="addVaultPdfMergeBtn" class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-medium shrink-0">Add</button>
+              </div>
+            </div>
+          </div>
           <div id="mergePdfList" class="space-y-1.5 max-h-44 overflow-y-auto"></div>
           <div class="flex flex-wrap items-center gap-2">
             <input id="mergePdfName" type="text" value="Merged_Document.pdf" placeholder="Output filename"
@@ -738,12 +865,13 @@
             <option value="LOGIN_SUCCESS">LOGIN_SUCCESS</option>
             <option value="LOGIN_FAILED">LOGIN_FAILED</option>
             <option value="EDIT_UNLOCKED">EDIT_UNLOCKED</option>
+            <option value="EDIT_UNLOCK_FAILED">EDIT_UNLOCK_FAILED</option>
             <option value="VIEW">VIEW</option>
             <option value="DOWNLOAD">DOWNLOAD</option>
             <option value="SAVE_DOC">SAVE_DOC</option>
-            <option value="EXPORT_DOCX">EXPORT_DOCX</option>
-            <option value="EXPORT_PDF">EXPORT_PDF</option>
-            <option value="UPLOAD">UPLOAD</option>
+            <option value="UPLOAD_FILE">UPLOAD_FILE</option>
+            <option value="RENAME">RENAME</option>
+            <option value="MOVE">MOVE</option>
             <option value="DELETE">DELETE</option>
             <option value="SETTINGS_UPDATED">SETTINGS_UPDATED</option>
           </select>
@@ -763,7 +891,7 @@
                 <th class="py-2 px-3">Role</th>
                 <th class="py-2 px-3">Action</th>
                 <th class="py-2 px-3">Target</th>
-                <th class="py-2 px-3">Device / Browser</th>
+                <th class="py-2 px-3">Device / IP</th>
               </tr>
             </thead>
             <tbody id="auditTableBody" class="divide-y divide-oled-border"></tbody>
@@ -774,17 +902,16 @@
       <!-- Tab 2: Security & Cloud Settings -->
       <div id="tabSecurity" class="hidden flex-1 overflow-y-auto p-5 sm:p-6">
         <div class="max-w-2xl space-y-6">
-          <!-- Cloud Backend Status Card -->
           <div class="p-4 rounded-xl bg-black border border-oled-border space-y-3">
             <div class="flex items-center justify-between gap-3">
               <div class="flex items-center gap-3">
                 <span id="connStatusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
                 <div>
                   <div class="text-xs font-semibold text-white">Cloud Backend Mode</div>
-                  <div id="connStatusText" class="text-[11px] text-zinc-400">Running in Sandbox Preview Mode</div>
+                  <div id="connStatusText" class="text-[11px] text-zinc-400">Running in Live Supabase Mode</div>
                 </div>
               </div>
-              <span id="connModeBadge" class="text-[10px] font-mono px-2.5 py-1 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">Sandbox Preview</span>
+              <span id="connModeBadge" class="text-[10px] font-mono px-2.5 py-1 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">Live Supabase Cloud</span>
             </div>
 
             <div class="pt-2 border-t border-oled-border space-y-2 text-xs">
@@ -821,15 +948,15 @@
             </div>
 
             <div class="pt-3 border-t border-oled-border space-y-3">
-              <div class="text-zinc-400 text-[11px]">Leave password fields blank to keep existing passwords. Stored as SHA-256 hashes.</div>
+              <div class="text-zinc-400 text-[11px]">Leave password fields blank to keep existing passwords. New passwords must be 8+ characters and are stored as salted PBKDF2-SHA256 hashes (immediately revoking old sessions).</div>
               <div class="grid sm:grid-cols-2 gap-4">
                 <div>
                   <label class="block text-zinc-300 mb-1.5 font-medium">New Access Password</label>
-                  <input id="setAccessPw" type="password" placeholder="Leave blank to keep current" class="w-full px-3 py-2 rounded-xl bg-black border border-oled-border text-white font-mono focus:outline-none focus:border-violet-500" />
+                  <input id="setAccessPw" type="password" minlength="8" placeholder="8+ chars (blank to keep)" class="w-full px-3 py-2 rounded-xl bg-black border border-oled-border text-white font-mono focus:outline-none focus:border-violet-500" />
                 </div>
                 <div>
                   <label class="block text-zinc-300 mb-1.5 font-medium">New Master Edit Password</label>
-                  <input id="setEditPw" type="password" placeholder="Leave blank to keep current" class="w-full px-3 py-2 rounded-xl bg-black border border-oled-border text-white font-mono focus:outline-none focus:border-violet-500" />
+                  <input id="setEditPw" type="password" minlength="8" placeholder="8+ chars (blank to keep)" class="w-full px-3 py-2 rounded-xl bg-black border border-oled-border text-white font-mono focus:outline-none focus:border-violet-500" />
                 </div>
               </div>
             </div>
@@ -914,16 +1041,6 @@
 
   <!-- ==================== 4. APPLICATION LOGIC ==================== -->
   <script type="module">
-    /**
-     * =========================================================================
-     * BACKEND_CONFIG — DUAL-MODE ARCHITECTURE
-     * =========================================================================
-     * Leave `supabaseFunctionUrl: ''` to run in Sandbox Preview Mode (with
-     * Firebase Firestore persistence + pre-populated sample files).
-     *
-     * Paste your live Supabase Edge Function URL below (or configure it inside
-     * Admin & Logs -> Security & Cloud Settings) to activate Live Supabase Mode.
-     */
     const BACKEND_CONFIG = {
       supabaseFunctionUrl: 'https://axhosspmrhweaipqmyxi.supabase.co/functions/v1/vault-api'
     };
@@ -932,7 +1049,6 @@
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-    // True OOXML .docx Generator (docx@9.21.0)
     let docxLib = null;
     import("https://cdn.jsdelivr.net/npm/docx@9.21.0/+esm")
       .then(mod => { docxLib = mod; })
@@ -944,7 +1060,49 @@
 
     lucide.createIcons();
 
-    // ==================== CRYPTO & DEVICE HELPERS ====================
+    // ==================== SECURITY & IMAGE HELPERS ====================
+    function sanitizeHtml(dirty) {
+      if (!window.DOMPurify) return String(dirty || '');
+      return window.DOMPurify.sanitize(String(dirty || ''), {
+        ADD_TAGS: ['input'],
+        ADD_ATTR: ['type', 'checked', 'contenteditable', 'style', 'class', 'target'],
+        ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|data:image\/(?:png|jpeg|jpg|webp|gif);base64,)/i
+      });
+    }
+
+    async function compressImageToDataUrl(fileOrBlob, maxDim = 1400, quality = 0.84) {
+      const dataUrl = await blobToDataURL(fileOrBlob);
+      return await new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          let { width, height } = img;
+          if (width <= maxDim && height <= maxDim && dataUrl.length < 350_000) {
+            resolve(dataUrl);
+            return;
+          }
+          const scale = Math.min(maxDim / width, maxDim / height, 1);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(width * scale));
+          canvas.height = Math.max(1, Math.round(height * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      });
+    }
+
+    async function imageSrcToDataUrl(src) {
+      if (!src) return null;
+      if (src.startsWith('data:image/')) return src;
+      const res = await fetch(src);
+      const blob = await res.blob();
+      return await compressImageToDataUrl(blob, 1400, 0.86);
+    }
+
     async function sha256(str) {
       const buf = new TextEncoder().encode(str);
       const hashBuf = await crypto.subtle.digest('SHA-256', buf);
@@ -997,7 +1155,6 @@
       supabaseFunctionUrl: ''
     };
 
-    // Session state strictly in sessionStorage (tab close wipes session)
     let sessionUserName = '';
     let isLoggedIn = false;
     let isEditUnlocked = false;
@@ -1006,10 +1163,13 @@
     let allFiles = [];
     let allLogs = [];
     let activeFileId = null;
+    let activeUploadSignedUrl = '';
     let isDirty = false;
+    let autoSaveTimer = null;
     let pendingDeleteId = null;
     let pendingRenameId = null;
     let savedSelectionRange = null;
+    let selectedDocImg = null;
 
     // Brute-force lockout (5 fails -> 60s)
     let failedAttempts = 0;
@@ -1023,21 +1183,22 @@
 
     // Ephemeral AI Chat (Strictly in JS memory only)
     let aiMessages = [];
+    let aiPendingImages = [];
+    let aiMode = 'open';
     let isAiLoading = false;
 
     // PDF Tools state
     let extractedPdfText = '';
+    let extractedPdfHtml = '';
     let extractedPdfTitle = 'Extracted_Document';
     let img2pdfFiles = [];
-    let mergePdfFiles = [];
+    let mergePdfItems = [];
 
-    // Firestore Strict Public Paths
     const getConfigRef = () => doc(db, 'artifacts', appId, 'public', 'data', 'vault_config', 'settings');
     const getFilesCol = () => collection(db, 'artifacts', appId, 'public', 'data', 'vault_files');
     const getFileDoc = (id) => doc(db, 'artifacts', appId, 'public', 'data', 'vault_files', id);
     const getLogsCol = () => collection(db, 'artifacts', appId, 'public', 'data', 'audit_logs');
 
-    // Pre-populated sample files for instant testing in Sandbox Mode
     function getSampleFiles() {
       const now = Date.now();
       return [
@@ -1047,7 +1208,7 @@
           name: 'Personal Checklist & Important IDs',
           type: 'doc',
           mimeType: 'text/html',
-          content: '<h1>Personal Checklist</h1><p>Keep your private notes, travel details, and document numbers organized here.</p><ul><li><strong>College ID:</strong> Verified</li><li><strong>Backup Drive:</strong> Synced</li><li><strong>Emergency Contacts:</strong> Updated</li></ul><blockquote>Unlock Edit Mode to modify this document or export it as a true <code>.docx</code> or PDF.</blockquote>',
+          content: '<h1>Personal Checklist</h1><p>Keep your private notes, travel details, and document numbers organized here.</p><ul><li><strong>College ID:</strong> Verified</li><li><strong>Backup Drive:</strong> Synced</li><li><strong>Emergency Contacts:</strong> Updated</li></ul><blockquote>Unlock Edit Mode to modify this document, paste images to verify with Vision AI, or export to <code>.docx</code> / PDF.</blockquote>',
           size: 380,
           createdAt: now - 86400000,
           updatedAt: now - 3600000,
@@ -1084,7 +1245,7 @@
       setTimeout(() => {
         el.classList.add('opacity-0', 'translate-y-2');
         setTimeout(() => el.remove(), 300);
-      }, 3200);
+      }, 3400);
     }
 
     // ==================== SUPABASE ZERO-TRUST HELPER ====================
@@ -1098,8 +1259,12 @@
         },
         body: JSON.stringify({ action, ...body })
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(data.error || `HTTP ${res.status}`);
+        err.status = res.status;
+        throw err;
+      }
       return data;
     }
 
@@ -1215,7 +1380,7 @@
 
     // ==================== AUDIT LOGGING ====================
     async function logAction(actionType, target = '-', explicitName = null) {
-      if (isSupabaseMode()) return; // Supabase Edge Function logs server-side automatically
+      if (isSupabaseMode()) return;
       const entry = {
         userName: explicitName || sessionUserName || 'Unknown',
         role: isEditUnlocked ? 'owner' : 'viewer',
@@ -1314,16 +1479,22 @@
     function panicLock(msg = 'Panic Lock activated. Session & AI chat wiped.') {
       clearTimeout(idleTimeoutId);
       clearInterval(idleCountdownIntervalId);
+      clearTimeout(autoSaveTimer);
       sessionStorage.clear();
 
       isLoggedIn = false;
       isEditUnlocked = false;
       sessionUserName = '';
       activeFileId = null;
+      activeUploadSignedUrl = '';
+      selectedDocImg = null;
       isDirty = false;
       aiMessages = [];
+      aiPendingImages = [];
+      renderAiPendingImages();
       renderAiMessages();
 
+      document.getElementById('imgInspectorBar').classList.add('hidden');
       document.getElementById('idleWarningBanner').classList.add('hidden');
       document.getElementById('loginPassword').value = '';
       document.getElementById('docEditor').innerHTML = '';
@@ -1359,6 +1530,7 @@
     });
 
     async function refreshSupabaseFiles() {
+      const prevContent = new Map(allFiles.map(f => [f.id, f.content]));
       const res = await supabaseApi('list_files');
       allFiles = (res.files || []).map(f => ({
         id: f.id,
@@ -1367,6 +1539,7 @@
         type: f.kind === 'doc' ? 'doc' : 'upload',
         mimeType: f.mime_type || 'application/octet-stream',
         size: f.size_bytes || 0,
+        content: prevContent.get(f.id),
         updatedAt: f.updated_at ? new Date(f.updated_at).getTime() : Date.now(),
         updatedBy: f.updated_by || ''
       }));
@@ -1398,7 +1571,12 @@
           if (data.idleMinutes !== undefined) vaultConfig.idleMinutes = data.idleMinutes;
           await refreshSupabaseFiles();
         } catch (err) {
-          recordFailedAuth(errEl, err.message || 'Invalid credentials.');
+          if (err.status === 401 || err.status === 403) {
+            recordFailedAuth(errEl, err.message || 'Invalid credentials.');
+          } else {
+            errEl.textContent = err.message || 'Network/CORS error reaching vault-api.';
+            errEl.classList.remove('hidden');
+          }
           return;
         }
       } else {
@@ -1500,7 +1678,12 @@
           const data = await supabaseApi('unlock_edit', { password: pw });
           if (data.token) sessionStorage.setItem('vault_token', data.token);
         } catch (err) {
-          recordFailedAuth(errEl, err.message || 'Incorrect Master Edit Password.');
+          if (err.status === 401 || err.status === 403) {
+            recordFailedAuth(errEl, err.message || 'Incorrect Master Edit Password.');
+          } else {
+            errEl.textContent = err.message || 'Error contacting server.';
+            errEl.classList.remove('hidden');
+          }
           return;
         }
       } else {
@@ -1576,7 +1759,10 @@
         if (f.directory !== activeDir) return false;
         if (activeTypeFilter === 'doc' && f.type !== 'doc') return false;
         if (activeTypeFilter === 'file' && f.type === 'doc') return false;
-        return (f.name || '').toLowerCase().includes(q);
+        if (!q) return true;
+        const nameMatch = (f.name || '').toLowerCase().includes(q);
+        const bodyMatch = f.type === 'doc' && typeof f.content === 'string' && f.content.replace(/<[^>]+>/g, ' ').toLowerCase().includes(q);
+        return nameMatch || bodyMatch;
       });
 
       if (filtered.length === 0) {
@@ -1656,10 +1842,14 @@
           if (!file || !isEditUnlocked) return;
           const targetDir = file.directory === 'dir1' ? 'dir2' : 'dir1';
           const targetDirName = targetDir === 'dir1' ? vaultConfig.dir1Name : vaultConfig.dir2Name;
-          await persistFileUpdate(file.id, { directory: targetDir, updatedAt: Date.now() });
-          if (activeFileId === file.id) updateDirectoryLabels();
-          await logAction('SAVE_DOC', `Moved ${file.name} -> ${targetDirName}`);
-          showToast(`Moved "${file.name}" to ${targetDirName}`, 'success');
+          try {
+            await persistFileUpdate(file.id, { directory: targetDir, updatedAt: Date.now() });
+            if (activeFileId === file.id) updateDirectoryLabels();
+            await logAction('MOVE', `Moved ${file.name} -> ${targetDirName}`);
+            showToast(`Moved "${file.name}" to ${targetDirName}`, 'success');
+          } catch (err) {
+            showToast(`Move failed: ${err.message}`, 'error');
+          }
         });
       });
       container.querySelectorAll('[data-del]').forEach(btn => {
@@ -1684,6 +1874,8 @@
           htmlContent: fileObj.content
         });
         await refreshSupabaseFiles();
+        const created = allFiles.find(f => f.id === res.file.id);
+        if (created) created.content = fileObj.content;
         return { id: res.file.id, ...fileObj };
       }
       if (isFirebaseReady && currentUser) {
@@ -1706,11 +1898,12 @@
           sizeBytes: fileObj.size
         });
         if (res.uploadUrl) {
-          await fetch(res.uploadUrl, {
+          const upRes = await fetch(res.uploadUrl, {
             method: 'PUT',
             headers: { 'Content-Type': fileObj.mimeType || 'application/octet-stream' },
             body: rawBlob
           });
+          if (!upRes.ok) throw new Error(`Storage upload failed (${upRes.status})`);
         }
         await refreshSupabaseFiles();
         return { id: res.file.id, ...fileObj };
@@ -1729,15 +1922,25 @@
     async function persistFileUpdate(id, updates) {
       if (isSupabaseMode()) {
         const existing = allFiles.find(x => x.id === id);
-        if (existing && existing.type === 'doc') {
+        if (!existing) return;
+
+        if (updates.content !== undefined && existing.type === 'doc') {
           await supabaseApi('save_doc', {
             id,
             directory: updates.directory || existing.directory,
             name: updates.name || existing.name,
-            htmlContent: updates.content !== undefined ? updates.content : docEditor.innerHTML
+            htmlContent: updates.content
           });
-          await refreshSupabaseFiles();
+          existing.content = updates.content;
+        } else {
+          if (updates.name && updates.name !== existing.name) {
+            await supabaseApi('rename_file', { id, name: updates.name });
+          }
+          if (updates.directory && updates.directory !== existing.directory) {
+            await supabaseApi('move_file', { id, directory: updates.directory });
+          }
         }
+        await refreshSupabaseFiles();
         return;
       }
       if (isFirebaseReady && currentUser) {
@@ -1765,6 +1968,29 @@
       }
     }
 
+    async function fetchDocHtml(file) {
+      if (!file) return '';
+      if (file.id === activeFileId && file.type === 'doc') return docEditor.innerHTML;
+      if (isSupabaseMode()) {
+        const res = await supabaseApi('open_file', { id: file.id, download: false });
+        file.content = res.file?.html_content || '';
+        return file.content;
+      }
+      return file.content || '';
+    }
+
+    async function fetchUploadBytes(file) {
+      if (isSupabaseMode()) {
+        const res = await supabaseApi('open_file', { id: file.id, download: false });
+        if (!res.signedUrl) throw new Error('Could not obtain signed URL for file.');
+        const r = await fetch(res.signedUrl);
+        if (!r.ok) throw new Error(`Download failed (${r.status})`);
+        return await r.arrayBuffer();
+      }
+      const r = await fetch(file.content);
+      return await r.arrayBuffer();
+    }
+
     // ==================== CREATE, IMPORT .DOCX, UPLOAD, OPEN, SAVE ====================
     async function createNewDocument(title = 'Untitled Document', htmlContent = '<h1>Untitled Document</h1><p>Start writing here...</p>') {
       if (!isEditUnlocked) {
@@ -1772,21 +1998,26 @@
         promptUnlockEditMode();
         return;
       }
+      const cleanHtml = sanitizeHtml(htmlContent);
       const newDoc = {
         name: title,
         directory: activeDir,
         type: 'doc',
         mimeType: 'text/html',
-        content: htmlContent,
-        size: new Blob([htmlContent]).size,
+        content: cleanHtml,
+        size: new Blob([cleanHtml]).size,
         createdAt: Date.now(),
         updatedAt: Date.now(),
         updatedBy: sessionUserName
       };
-      const created = await persistNewDoc(newDoc);
-      await logAction('SAVE_DOC', `${activeDir}/${title}`);
-      openFile(created.id, created);
-      showToast(`Created "${title}"`, 'success');
+      try {
+        const created = await persistNewDoc(newDoc);
+        await logAction('SAVE_DOC', `${activeDir}/${title}`);
+        await openFile(created.id, created);
+        showToast(`Created "${title}"`, 'success');
+      } catch (err) {
+        showToast(`Create failed: ${err.message}`, 'error');
+      }
     }
 
     document.getElementById('newDocBtn').addEventListener('click', () => createNewDocument());
@@ -1803,24 +2034,40 @@
     document.getElementById('importDocxBtn').addEventListener('click', triggerDocxImport);
     document.getElementById('emptyImportDocxBtn').addEventListener('click', triggerDocxImport);
 
+    async function convertDocxArrayBufferToHtml(arrayBuffer) {
+      if (!window.mammoth) throw new Error('Mammoth.js library unavailable offline.');
+      const result = await window.mammoth.convertToHtml({
+        arrayBuffer,
+        convertImage: window.mammoth.images.imgElement(async (image) => {
+          const b64 = await image.read('base64');
+          const mime = image.contentType || 'image/png';
+          const rawUrl = `data:${mime};base64,${b64}`;
+          try {
+            const blob = await (await fetch(rawUrl)).blob();
+            const compressed = await compressImageToDataUrl(blob, 1300, 0.82);
+            return { src: compressed };
+          } catch {
+            return { src: rawUrl };
+          }
+        })
+      });
+      return sanitizeHtml(result.value || '<p></p>');
+    }
+
     document.getElementById('hiddenDocxInput').addEventListener('change', async (e) => {
       const file = e.target.files[0];
       e.target.value = '';
       if (!file) return;
-      if (!window.mammoth) {
-        showToast('Mammoth.js library unavailable offline.', 'error');
-        return;
-      }
       try {
-        showToast(`Importing "${file.name}"...`, 'info');
+        showToast(`Importing "${file.name}" (with images)...`, 'info');
         const arrayBuffer = await file.arrayBuffer();
-        const result = await window.mammoth.convertToHtml({ arrayBuffer });
+        const html = await convertDocxArrayBufferToHtml(arrayBuffer);
         const cleanTitle = file.name.replace(/\.docx$/i, '');
-        await createNewDocument(cleanTitle, result.value || '<p></p>');
+        await createNewDocument(cleanTitle, html);
         await logAction('UPLOAD', `Imported .docx: ${file.name}`);
       } catch (err) {
         console.error(err);
-        showToast('Failed to import .docx file.', 'error');
+        showToast(`Failed to import .docx: ${err.message}`, 'error');
       }
     });
 
@@ -1883,10 +2130,19 @@
       reader.readAsDataURL(file);
     });
 
+    function clearSelectedDocImg() {
+      if (selectedDocImg) selectedDocImg.classList.remove('selected-img');
+      selectedDocImg = null;
+      document.getElementById('imgInspectorBar').classList.add('hidden');
+    }
+
     async function openFile(id, fallbackObj = null) {
       let file = allFiles.find(f => f.id === id) || fallbackObj;
       if (!file) return;
+      clearTimeout(autoSaveTimer);
+      clearSelectedDocImg();
       activeFileId = file.id;
+      activeUploadSignedUrl = '';
       setDirty(false);
 
       let previewUrl = file.content;
@@ -1894,7 +2150,10 @@
         try {
           const res = await supabaseApi('open_file', { id: file.id, download: false });
           if (res.file?.html_content !== undefined) file.content = res.file.html_content;
-          if (res.signedUrl) previewUrl = res.signedUrl;
+          if (res.signedUrl) {
+            previewUrl = res.signedUrl;
+            activeUploadSignedUrl = res.signedUrl;
+          }
         } catch (err) {
           showToast(`Failed to open file: ${err.message}`, 'error');
           return;
@@ -1909,7 +2168,7 @@
         document.getElementById('docWorkspace').classList.remove('hidden');
         document.getElementById('docDirBadge').textContent = dirName;
         document.getElementById('docTitleInput').value = file.name;
-        document.getElementById('docEditor').innerHTML = file.content || '';
+        document.getElementById('docEditor').innerHTML = sanitizeHtml(file.content || '');
         updateWordCount();
       } else {
         document.getElementById('docWorkspace').classList.add('hidden');
@@ -1917,29 +2176,38 @@
         document.getElementById('uploadDirBadge').textContent = dirName;
         document.getElementById('uploadFileName').textContent = file.name;
         document.getElementById('uploadFileMeta').textContent = `(${formatBytes(file.size || 0)})`;
-        renderUploadPreview({ ...file, content: previewUrl });
+        const isImg = (file.mimeType || '').startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(file.name || '');
+        document.getElementById('uploadVerifyImgBtn').classList.toggle('hidden', !isImg);
+        document.getElementById('uploadOcrToDocBtn').classList.toggle('hidden', !isImg);
+        await renderUploadPreview({ ...file, content: previewUrl });
       }
 
       renderFileList();
       await logAction('VIEW', `${file.directory}/${file.name}`);
     }
 
-    function renderUploadPreview(file) {
+    async function renderUploadPreview(file) {
       const body = document.getElementById('uploadPreviewBody');
       const mime = file.mimeType || '';
-      if (mime.startsWith('image/')) {
-        body.innerHTML = `<img src="${file.content}" alt="${escapeHtml(file.name)}" class="max-w-full max-h-full rounded-xl shadow-2xl border border-oled-border object-contain" />`;
-      } else if (mime === 'application/pdf') {
+      if (mime.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(file.name || '')) {
+        body.innerHTML = `<img id="previewedUploadImg" src="${file.content}" alt="${escapeHtml(file.name)}" class="max-w-full max-h-full rounded-xl shadow-2xl border border-oled-border object-contain" />`;
+      } else if (mime === 'application/pdf' || /\.pdf$/i.test(file.name || '')) {
         body.innerHTML = `<iframe src="${file.content}" class="w-full h-full rounded-xl border border-oled-border bg-white"></iframe>`;
       } else if (mime.startsWith('text/') || /\.(txt|md|js|ts|py|html|css|json|csv|xml|sql|java|cpp|c)$/i.test(file.name)) {
-        if (file.content?.startsWith('data:')) {
-          try {
+        try {
+          let text = '';
+          if (file.content?.startsWith('data:')) {
             const base64 = file.content.split(',')[1];
-            const text = decodeURIComponent(escape(atob(base64)));
+            text = decodeURIComponent(escape(atob(base64)));
+          } else if (file.content) {
+            const r = await fetch(file.content);
+            text = await r.text();
+          }
+          if (text) {
             body.innerHTML = `<pre class="w-full max-w-4xl h-full overflow-auto p-6 rounded-2xl bg-oled-panel border border-oled-border text-xs font-mono text-zinc-200 whitespace-pre-wrap">${escapeHtml(text)}</pre>`;
             return;
-          } catch {}
-        }
+          }
+        } catch {}
         body.innerHTML = `<div class="text-xs text-zinc-400">Click Download to open this file locally.</div>`;
       } else {
         body.innerHTML = `
@@ -1952,36 +2220,93 @@
       }
     }
 
+    document.getElementById('uploadVerifyImgBtn').addEventListener('click', async () => {
+      const file = allFiles.find(f => f.id === activeFileId);
+      const imgEl = document.getElementById('previewedUploadImg');
+      if (!file || !imgEl) return;
+      try {
+        showToast('Preparing image for Vision AI verification...', 'info');
+        const dataUrl = await imageSrcToDataUrl(activeUploadSignedUrl || imgEl.src);
+        await runVisionVerifyInChat(dataUrl, file.name);
+      } catch (err) {
+        showToast(`Could not analyze image: ${err.message}`, 'error');
+      }
+    });
+
+    document.getElementById('uploadOcrToDocBtn').addEventListener('click', async () => {
+      if (!isEditUnlocked) { showToast('Unlock Edit Mode to create an OCR Word Doc.', 'warn'); promptUnlockEditMode(); return; }
+      const file = allFiles.find(f => f.id === activeFileId);
+      const imgEl = document.getElementById('previewedUploadImg');
+      if (!file || !imgEl) return;
+      try {
+        showToast('Running Vision AI OCR on image...', 'info');
+        const dataUrl = await imageSrcToDataUrl(activeUploadSignedUrl || imgEl.src);
+        const ocrMd = await runDirectVisionPrompt(
+          dataUrl,
+          "Extract ALL text, tables, headings, formulas, and structured data visible in this image verbatim. Format cleanly in Markdown. If it contains diagrams or visual details, briefly describe them in a section below."
+        );
+        const html = `<h1>OCR: ${escapeHtml(file.name)}</h1><p><img src="${dataUrl}" alt="${escapeHtml(file.name)}" style="width:60%" /></p>${renderMarkdown(ocrMd)}`;
+        await createNewDocument(`OCR_${file.name.replace(/\.[^.]+$/, '')}`, html);
+      } catch (err) {
+        showToast(`OCR failed: ${err.message}`, 'error');
+      }
+    });
+
     document.getElementById('downloadUploadBtn').addEventListener('click', () => {
       const file = allFiles.find(f => f.id === activeFileId);
       if (file) downloadFile(file);
     });
 
-    function setDirty(val) {
+    function setDirty(val, label = 'Unsaved') {
       isDirty = val;
+      document.getElementById('saveStatusText').textContent = label;
       document.getElementById('unsavedDot').classList.toggle('hidden', !val);
     }
 
-    async function saveCurrentDoc() {
+    function scheduleAutoSave() {
+      if (!isEditUnlocked || !activeFileId) return;
+      if (!document.getElementById('autoSaveToggle').checked) return;
+      clearTimeout(autoSaveTimer);
+      autoSaveTimer = setTimeout(() => {
+        if (isDirty && isEditUnlocked && activeFileId) {
+          saveCurrentDoc(true);
+        }
+      }, 2500);
+    }
+
+    async function saveCurrentDoc(silent = false) {
       if (!isEditUnlocked || !activeFileId) return;
       const file = allFiles.find(f => f.id === activeFileId);
       if (!file || file.type !== 'doc') return;
 
+      clearTimeout(autoSaveTimer);
+      setDirty(true, 'Saving...');
+
+      const hadSelected = selectedDocImg;
+      if (hadSelected) hadSelected.classList.remove('selected-img');
+
       const newTitle = document.getElementById('docTitleInput').value.trim() || 'Untitled Document';
-      const newContent = document.getElementById('docEditor').innerHTML;
-      await persistFileUpdate(activeFileId, {
-        name: newTitle,
-        content: newContent,
-        size: new Blob([newContent]).size,
-        updatedAt: Date.now(),
-        updatedBy: sessionUserName
-      });
-      setDirty(false);
-      await logAction('SAVE_DOC', `${file.directory}/${newTitle}`);
-      showToast('Document saved.', 'success');
+      const newContent = sanitizeHtml(document.getElementById('docEditor').innerHTML);
+      if (hadSelected) hadSelected.classList.add('selected-img');
+
+      try {
+        await persistFileUpdate(activeFileId, {
+          name: newTitle,
+          content: newContent,
+          size: new Blob([newContent]).size,
+          updatedAt: Date.now(),
+          updatedBy: sessionUserName
+        });
+        setDirty(false);
+        await logAction('SAVE_DOC', `${file.directory}/${newTitle}`);
+        if (!silent) showToast('Document saved.', 'success');
+      } catch (err) {
+        setDirty(true, 'Save failed');
+        showToast(`Save failed: ${err.message}`, 'error');
+      }
     }
 
-    document.getElementById('saveDocBtn').addEventListener('click', saveCurrentDoc);
+    document.getElementById('saveDocBtn').addEventListener('click', () => saveCurrentDoc(false));
 
     window.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') {
@@ -1989,7 +2314,7 @@
           const file = allFiles.find(f => f.id === activeFileId);
           if (file && file.type === 'doc') {
             e.preventDefault();
-            saveCurrentDoc();
+            saveCurrentDoc(false);
           }
         }
       }
@@ -2001,46 +2326,203 @@
       const file = allFiles.find(f => f.id === pendingRenameId);
       const newName = document.getElementById('renameInput').value.trim();
       if (!file || !newName) return;
-      await persistFileUpdate(file.id, { name: newName, updatedAt: Date.now() });
-      if (activeFileId === file.id) {
-        if (file.type === 'doc') document.getElementById('docTitleInput').value = newName;
-        else document.getElementById('uploadFileName').textContent = newName;
+      try {
+        await persistFileUpdate(file.id, { name: newName, updatedAt: Date.now() });
+        if (activeFileId === file.id) {
+          if (file.type === 'doc') document.getElementById('docTitleInput').value = newName;
+          else document.getElementById('uploadFileName').textContent = newName;
+        }
+        await logAction('RENAME', `Renamed -> ${newName}`);
+        pendingRenameId = null;
+        document.getElementById('renameModal').classList.add('hidden');
+        showToast(`Renamed to "${newName}"`, 'success');
+      } catch (err) {
+        showToast(`Rename failed: ${err.message}`, 'error');
       }
-      await logAction('SAVE_DOC', `Renamed -> ${newName}`);
-      pendingRenameId = null;
-      document.getElementById('renameModal').classList.add('hidden');
-      showToast(`Renamed to "${newName}"`, 'success');
     });
 
     document.getElementById('confirmDeleteBtn').addEventListener('click', async () => {
       if (!isEditUnlocked || !pendingDeleteId) return;
       const file = allFiles.find(f => f.id === pendingDeleteId);
       if (!file) return;
-      await persistFileDelete(pendingDeleteId);
-      if (activeFileId === pendingDeleteId) {
-        activeFileId = null;
-        setDirty(false);
-        document.getElementById('docWorkspace').classList.add('hidden');
-        document.getElementById('uploadPreviewer').classList.add('hidden');
-        document.getElementById('emptyState').classList.remove('hidden');
+      try {
+        await persistFileDelete(pendingDeleteId);
+        if (activeFileId === pendingDeleteId) {
+          activeFileId = null;
+          setDirty(false);
+          clearSelectedDocImg();
+          document.getElementById('docWorkspace').classList.add('hidden');
+          document.getElementById('uploadPreviewer').classList.add('hidden');
+          document.getElementById('emptyState').classList.remove('hidden');
+        }
+        await logAction('DELETE', `${file.directory}/${file.name}`);
+        pendingDeleteId = null;
+        document.getElementById('deleteModal').classList.add('hidden');
+        showToast(`Deleted "${file.name}"`, 'info');
+      } catch (err) {
+        showToast(`Delete failed: ${err.message}`, 'error');
       }
-      await logAction('DELETE', `${file.directory}/${file.name}`);
-      pendingDeleteId = null;
-      document.getElementById('deleteModal').classList.add('hidden');
-      showToast(`Deleted "${file.name}"`, 'info');
     });
 
-    // ==================== 3. WORD RIBBON & TRUE OOXML .DOCX EXPORT ====================
+    // ==================== 3. WORD RIBBON, IMAGE INSPECTOR & TRUE .DOCX ====================
     const docEditor = document.getElementById('docEditor');
 
     function updateWordCount() {
       const text = docEditor.innerText.trim();
       const words = text ? text.split(/\s+/).length : 0;
-      document.getElementById('docStats').textContent = `${words} words · ${text.length} chars`;
+      const imgs = docEditor.querySelectorAll('img').length;
+      document.getElementById('docStats').textContent = `${words} words · ${text.length} chars${imgs ? ` · ${imgs} img` : ''}`;
     }
 
-    docEditor.addEventListener('input', () => { updateWordCount(); if (isEditUnlocked) setDirty(true); });
-    document.getElementById('docTitleInput').addEventListener('input', () => { if (isEditUnlocked) setDirty(true); });
+    docEditor.addEventListener('input', () => {
+      updateWordCount();
+      if (isEditUnlocked) {
+        setDirty(true);
+        scheduleAutoSave();
+      }
+    });
+    document.getElementById('docTitleInput').addEventListener('input', () => {
+      if (isEditUnlocked) {
+        setDirty(true);
+        scheduleAutoSave();
+      }
+    });
+
+    docEditor.addEventListener('click', (e) => {
+      const img = e.target.closest('img');
+      if (img && docEditor.contains(img)) {
+        if (selectedDocImg) selectedDocImg.classList.remove('selected-img');
+        selectedDocImg = img;
+        selectedDocImg.classList.add('selected-img');
+        document.getElementById('imgInspectorBar').classList.remove('hidden');
+        document.getElementById('imgDeleteBtn').classList.toggle('hidden', !isEditUnlocked);
+        document.querySelectorAll('.img-size-btn, .img-align-btn').forEach(b => b.classList.toggle('hidden', !isEditUnlocked));
+        lucide.createIcons();
+      } else if (selectedDocImg && !e.target.closest('#imgInspectorBar')) {
+        clearSelectedDocImg();
+      }
+    });
+
+    document.getElementById('closeImgInspectorBtn').addEventListener('click', clearSelectedDocImg);
+
+    document.querySelectorAll('.img-size-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!selectedDocImg || !isEditUnlocked) return;
+        selectedDocImg.style.width = btn.dataset.imgsize;
+        selectedDocImg.style.height = 'auto';
+        setDirty(true);
+        scheduleAutoSave();
+      });
+    });
+
+    document.querySelectorAll('.img-align-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!selectedDocImg || !isEditUnlocked) return;
+        selectedDocImg.style.display = 'block';
+        if (btn.dataset.imgalign === 'left') { selectedDocImg.style.marginLeft = '0'; selectedDocImg.style.marginRight = 'auto'; }
+        else if (btn.dataset.imgalign === 'center') { selectedDocImg.style.marginLeft = 'auto'; selectedDocImg.style.marginRight = 'auto'; }
+        else { selectedDocImg.style.marginLeft = 'auto'; selectedDocImg.style.marginRight = '0'; }
+        setDirty(true);
+        scheduleAutoSave();
+      });
+    });
+
+    document.getElementById('imgDeleteBtn').addEventListener('click', () => {
+      if (!selectedDocImg || !isEditUnlocked) return;
+      selectedDocImg.remove();
+      clearSelectedDocImg();
+      updateWordCount();
+      setDirty(true);
+      scheduleAutoSave();
+    });
+
+    document.getElementById('imgVerifyAiBtn').addEventListener('click', async () => {
+      if (!selectedDocImg) return;
+      try {
+        const dataUrl = await imageSrcToDataUrl(selectedDocImg.src);
+        await runVisionVerifyInChat(dataUrl, selectedDocImg.alt || 'Document Image');
+      } catch (err) {
+        showToast(`Vision verify failed: ${err.message}`, 'error');
+      }
+    });
+
+    document.getElementById('imgOcrInsertBtn').addEventListener('click', async () => {
+      if (!selectedDocImg) return;
+      if (!isEditUnlocked) { showToast('Unlock Edit Mode to insert OCR text.', 'warn'); promptUnlockEditMode(); return; }
+      try {
+        showToast('Running Vision AI OCR on selected image...', 'info');
+        const dataUrl = await imageSrcToDataUrl(selectedDocImg.src);
+        const ocrMd = await runDirectVisionPrompt(
+          dataUrl,
+          "Extract all text, labels, equations, and tables from this image verbatim in clean Markdown. Output only the extracted content without filler."
+        );
+        const wrap = document.createElement('div');
+        wrap.innerHTML = sanitizeHtml(`<blockquote><strong>Extracted from image:</strong></blockquote>${renderMarkdown(ocrMd)}<p><br></p>`);
+        selectedDocImg.insertAdjacentElement('afterend', wrap);
+        updateWordCount();
+        setDirty(true);
+        scheduleAutoSave();
+        showToast('OCR text inserted below image.', 'success');
+      } catch (err) {
+        showToast(`OCR failed: ${err.message}`, 'error');
+      }
+    });
+
+    async function insertCompressedImageIntoEditor(file) {
+      if (!isEditUnlocked) {
+        showToast('Unlock Edit Mode to insert images.', 'warn');
+        return;
+      }
+      try {
+        showToast('Compressing & inserting image...', 'info');
+        const dataUrl = await compressImageToDataUrl(file, 1400, 0.84);
+        restoreSelection();
+        document.execCommand('insertHTML', false, `<img src="${dataUrl}" alt="${escapeHtml(file.name || 'Pasted image')}" style="width:75%;display:block;" /><p><br></p>`);
+        updateWordCount();
+        setDirty(true);
+        scheduleAutoSave();
+        showToast('Image inserted. Click it to resize or verify with Vision AI.', 'success');
+      } catch (err) {
+        showToast(`Image insert failed: ${err.message}`, 'error');
+      }
+    }
+
+    docEditor.addEventListener('paste', async (e) => {
+      if (!isEditUnlocked) return;
+      const items = Array.from(e.clipboardData?.items || []);
+      const imgItem = items.find(it => it.type.startsWith('image/'));
+      if (imgItem) {
+        e.preventDefault();
+        saveSelection();
+        const file = imgItem.getAsFile();
+        if (file) await insertCompressedImageIntoEditor(file);
+      }
+    });
+
+    docEditor.addEventListener('dragover', (e) => {
+      if (!isEditUnlocked) return;
+      e.preventDefault();
+      docEditor.classList.add('drag-over');
+    });
+    docEditor.addEventListener('dragleave', () => docEditor.classList.remove('drag-over'));
+    docEditor.addEventListener('drop', async (e) => {
+      docEditor.classList.remove('drag-over');
+      if (!isEditUnlocked) return;
+      const files = Array.from(e.dataTransfer?.files || []).filter(f => f.type.startsWith('image/'));
+      if (files.length > 0) {
+        e.preventDefault();
+        saveSelection();
+        for (const f of files) await insertCompressedImageIntoEditor(f);
+      }
+    });
+
+    docEditor.addEventListener('change', (e) => {
+      if (e.target && e.target.matches('input[type="checkbox"]')) {
+        if (e.target.checked) e.target.setAttribute('checked', 'checked');
+        else e.target.removeAttribute('checked');
+        if (isEditUnlocked) { setDirty(true); scheduleAutoSave(); }
+      }
+    });
 
     document.querySelectorAll('.tb-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -2048,7 +2530,16 @@
         docEditor.focus();
         document.execCommand(btn.dataset.cmd, false, null);
         setDirty(true);
+        scheduleAutoSave();
       });
+    });
+
+    document.getElementById('insertChecklistBtn').addEventListener('click', () => {
+      if (!isEditUnlocked) return;
+      docEditor.focus();
+      document.execCommand('insertHTML', false, '<div class="checklist-item"><input type="checkbox" /><span>Checklist item</span></div><p><br></p>');
+      setDirty(true);
+      scheduleAutoSave();
     });
 
     document.getElementById('blockStyleSelect').addEventListener('change', (e) => {
@@ -2056,18 +2547,21 @@
       docEditor.focus();
       document.execCommand('formatBlock', false, e.target.value);
       setDirty(true);
+      scheduleAutoSave();
     });
     document.getElementById('fontFamilySelect').addEventListener('change', (e) => {
       if (!isEditUnlocked) return;
       docEditor.focus();
       document.execCommand('fontName', false, e.target.value);
       setDirty(true);
+      scheduleAutoSave();
     });
     document.getElementById('fontSizeSelect').addEventListener('change', (e) => {
       if (!isEditUnlocked) return;
       docEditor.focus();
       document.execCommand('fontSize', false, e.target.value);
       setDirty(true);
+      scheduleAutoSave();
     });
     document.getElementById('zoomSelect').addEventListener('change', (e) => {
       docEditor.style.transform = `scale(${e.target.value})`;
@@ -2119,23 +2613,18 @@
       restoreSelection();
       document.execCommand('insertHTML', false, html);
       setDirty(true);
+      scheduleAutoSave();
     });
 
     document.getElementById('insertImageBtn').addEventListener('click', () => {
       saveSelection();
       document.getElementById('hiddenDocImageInput').click();
     });
-    document.getElementById('hiddenDocImageInput').addEventListener('change', (e) => {
+    document.getElementById('hiddenDocImageInput').addEventListener('change', async (e) => {
       const file = e.target.files[0];
       e.target.value = '';
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        restoreSelection();
-        document.execCommand('insertHTML', false, `<img src="${reader.result}" alt="Embedded image" /><p><br></p>`);
-        setDirty(true);
-      };
-      reader.readAsDataURL(file);
+      await insertCompressedImageIntoEditor(file);
     });
 
     document.getElementById('insertPageBreakBtn').addEventListener('click', () => {
@@ -2143,6 +2632,7 @@
       docEditor.focus();
       document.execCommand('insertHTML', false, '<div class="page-break" contenteditable="false"></div><p><br></p>');
       setDirty(true);
+      scheduleAutoSave();
     });
 
     document.getElementById('insertLinkBtn').addEventListener('click', () => {
@@ -2154,14 +2644,16 @@
       e.preventDefault();
       const url = document.getElementById('linkUrlInput').value.trim();
       document.getElementById('linkModal').classList.add('hidden');
-      if (url) {
+      if (url && /^https?:\/\//i.test(url)) {
         restoreSelection();
         document.execCommand('createLink', false, url);
         setDirty(true);
+        scheduleAutoSave();
+      } else {
+        showToast('Enter a valid http:// or https:// URL.', 'warn');
       }
     });
 
-    // Find & Replace
     const findBar = document.getElementById('findReplaceBar');
     document.getElementById('toggleFindBarBtn').addEventListener('click', () => {
       findBar.classList.toggle('hidden');
@@ -2182,28 +2674,60 @@
           node.nodeValue = node.nodeValue.replace(regex, repVal);
         }
       }
-      if (count > 0) { setDirty(true); updateWordCount(); showToast(`Replaced ${count} match(es).`, 'success'); }
+      if (count > 0) { setDirty(true); updateWordCount(); scheduleAutoSave(); showToast(`Replaced ${count} match(es).`, 'success'); }
       else showToast('No matches found.', 'info');
     });
 
-    // A4 Paper / OLED Canvas Toggle
     document.getElementById('togglePaperBtn').addEventListener('click', () => {
       const isPaper = docEditor.classList.toggle('paper-mode');
       document.getElementById('paperToggleLabel').textContent = isPaper ? 'OLED Canvas' : 'A4 Paper';
     });
 
-    // Parse Editor HTML -> True OOXML .docx via docx.js
+    async function imgElementToImageRun(imgEl, ImageRun) {
+      const src = imgEl.getAttribute('src') || '';
+      if (!src) return null;
+      try {
+        const dataUrl = await imageSrcToDataUrl(src);
+        if (!dataUrl || !dataUrl.startsWith('data:image/')) return null;
+        const mime = dataUrl.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,/)?.[1]?.toLowerCase() || 'jpeg';
+        const type = mime === 'png' ? 'png' : mime === 'gif' ? 'gif' : 'jpg';
+        const b64 = dataUrl.split(',')[1];
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+
+        const dims = await new Promise((resolve) => {
+          const im = new Image();
+          im.onload = () => resolve({ w: im.naturalWidth || 480, h: im.naturalHeight || 320 });
+          im.onerror = () => resolve({ w: 480, h: 320 });
+          im.src = dataUrl;
+        });
+        const maxW = 540;
+        const scale = Math.min(maxW / dims.w, 1);
+        return new ImageRun({
+          data: bytes,
+          type,
+          transformation: {
+            width: Math.max(40, Math.round(dims.w * scale)),
+            height: Math.max(40, Math.round(dims.h * scale)),
+          }
+        });
+      } catch {
+        return null;
+      }
+    }
+
     async function exportTrueDocxBlob(htmlContent) {
       if (!docxLib) throw new Error('docx.js library not loaded');
-      const { Document, Packer, Paragraph, TextRun, HeadingLevel, Table, TableRow, TableCell, WidthType, PageBreak } = docxLib;
+      const { Document, Packer, Paragraph, TextRun, ImageRun, HeadingLevel, Table, TableRow, TableCell, WidthType, PageBreak } = docxLib;
 
       const temp = document.createElement('div');
-      temp.innerHTML = htmlContent;
+      temp.innerHTML = sanitizeHtml(htmlContent);
       const children = [];
 
-      function extractRuns(node, styles = {}) {
+      async function extractRuns(node, styles = {}) {
         const runs = [];
-        node.childNodes.forEach(child => {
+        for (const child of Array.from(node.childNodes)) {
           if (child.nodeType === Node.TEXT_NODE) {
             if (child.textContent) {
               runs.push(new TextRun({
@@ -2216,52 +2740,61 @@
             }
           } else if (child.nodeType === Node.ELEMENT_NODE) {
             const tag = child.tagName.toUpperCase();
+            if (tag === 'IMG' && ImageRun) {
+              const imgRun = await imgElementToImageRun(child, ImageRun);
+              if (imgRun) runs.push(imgRun);
+              continue;
+            }
             const next = { ...styles };
             if (tag === 'B' || tag === 'STRONG') next.bold = true;
             if (tag === 'I' || tag === 'EM') next.italics = true;
             if (tag === 'U') next.underline = true;
             if (tag === 'S' || tag === 'STRIKE' || tag === 'DEL') next.strike = true;
             if (tag === 'BR') runs.push(new TextRun({ break: 1 }));
-            else runs.push(...extractRuns(child, next));
+            else runs.push(...await extractRuns(child, next));
           }
-        });
+        }
         return runs;
       }
 
-      Array.from(temp.children).forEach(el => {
+      for (const el of Array.from(temp.children)) {
         const tag = el.tagName.toUpperCase();
         if (el.classList?.contains('page-break')) {
           children.push(new Paragraph({ children: [new PageBreak()] }));
+        } else if (tag === 'IMG' && ImageRun) {
+          const imgRun = await imgElementToImageRun(el, ImageRun);
+          if (imgRun) children.push(new Paragraph({ children: [imgRun] }));
         } else if (tag === 'H1') {
-          children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: extractRuns(el) }));
+          children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: await extractRuns(el) }));
         } else if (tag === 'H2') {
-          children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: extractRuns(el) }));
+          children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: await extractRuns(el) }));
         } else if (tag === 'H3') {
-          children.push(new Paragraph({ heading: HeadingLevel.HEADING_3, children: extractRuns(el) }));
+          children.push(new Paragraph({ heading: HeadingLevel.HEADING_3, children: await extractRuns(el) }));
         } else if (tag === 'UL' || tag === 'OL') {
-          Array.from(el.querySelectorAll('li')).forEach(li => {
+          for (const li of Array.from(el.querySelectorAll('li'))) {
             children.push(new Paragraph({
-              children: extractRuns(li),
+              children: await extractRuns(li),
               bullet: tag === 'UL' ? { level: 0 } : undefined,
               numbering: tag === 'OL' ? { reference: 'default-numbering', level: 0 } : undefined
             }));
-          });
+          }
         } else if (tag === 'TABLE') {
-          const rows = Array.from(el.querySelectorAll('tr')).map(tr =>
-            new TableRow({
-              children: Array.from(tr.querySelectorAll('th, td')).map(td =>
-                new TableCell({
-                  children: [new Paragraph({ children: extractRuns(td, { bold: td.tagName === 'TH' }) })]
-                })
-              )
-            })
-          );
+          const rows = [];
+          for (const tr of Array.from(el.querySelectorAll('tr'))) {
+            const cells = [];
+            for (const td of Array.from(tr.querySelectorAll('th, td'))) {
+              cells.push(new TableCell({
+                children: [new Paragraph({ children: await extractRuns(td, { bold: td.tagName === 'TH' }) })]
+              }));
+            }
+            if (cells.length) rows.push(new TableRow({ children: cells }));
+          }
           if (rows.length) children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows }));
         } else {
-          const runs = extractRuns(el);
+          const runs = await extractRuns(el);
           if (runs.length) children.push(new Paragraph({ children: runs }));
         }
-      });
+      }
 
       if (children.length === 0) {
         children.push(new Paragraph({ children: [new TextRun(temp.innerText || '')] }));
@@ -2271,7 +2804,6 @@
       return await Packer.toBlob(docObj);
     }
 
-    // Export Dropdown
     const exportDropdown = document.getElementById('exportDropdown');
     document.getElementById('exportMenuBtn').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2281,9 +2813,34 @@
 
     function buildPrintableClone(htmlContent) {
       const wrap = document.createElement('div');
-      wrap.style.cssText = 'background:#ffffff;color:#09090b;padding:24px;font-family:Inter,Arial,sans-serif;line-height:1.6;';
-      wrap.innerHTML = htmlContent;
+      wrap.style.cssText = 'background:#ffffff;color:#09090b;padding:24px;font-family:Inter,Arial,sans-serif;line-height:1.65;font-size:13px;';
+      wrap.innerHTML = sanitizeHtml(htmlContent);
+      wrap.querySelectorAll('img').forEach(img => { img.classList.remove('selected-img'); img.style.maxWidth = '100%'; });
+      wrap.querySelectorAll('table').forEach(t => { t.style.width = '100%'; t.style.borderCollapse = 'collapse'; t.style.margin = '12px 0'; });
+      wrap.querySelectorAll('th, td').forEach(c => { c.style.border = '1px solid #cbd5e1'; c.style.padding = '6px 8px'; });
       return wrap;
+    }
+
+    function openVectorPrintPdf(title, htmlContent) {
+      const win = window.open('', '_blank');
+      if (!win) { showToast('Allow pop-ups to use Vector Print-to-PDF.', 'warn'); return; }
+      const clean = sanitizeHtml(htmlContent);
+      win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
+        <style>
+          @page { size: A4; margin: 18mm; }
+          body { font-family: Inter, Arial, sans-serif; color: #09090b; background: #fff; line-height: 1.65; font-size: 12pt; }
+          h1 { font-size: 22pt; margin: 0 0 10pt; } h2 { font-size: 16pt; margin: 14pt 0 6pt; } h3 { font-size: 13pt; margin: 12pt 0 4pt; }
+          img { max-width: 100%; height: auto; border-radius: 4px; }
+          table { width: 100%; border-collapse: collapse; margin: 10pt 0; }
+          th, td { border: 1px solid #cbd5e1; padding: 6pt 8pt; text-align: left; }
+          th { background: #f4f4f5; }
+          blockquote { border-left: 3px solid #7c3aed; padding-left: 10pt; color: #3f3f46; font-style: italic; }
+          pre { background: #f4f4f5; padding: 8pt; border-radius: 4px; font-family: monospace; white-space: pre-wrap; }
+          .page-break { page-break-after: always; break-after: page; height: 0; border: 0; }
+        </style></head><body>${clean}</body></html>`);
+      win.document.close();
+      win.focus();
+      setTimeout(() => win.print(), 350);
     }
 
     document.querySelectorAll('.export-opt').forEach(btn => {
@@ -2294,7 +2851,7 @@
 
         if (format === 'docx') {
           try {
-            showToast('Building true .docx file...', 'info');
+            showToast('Building true .docx file (with images)...', 'info');
             const blob = await exportTrueDocxBlob(htmlContent);
             triggerBlobDownload(blob, `${title}.docx`);
             await logAction('EXPORT_DOCX', `${title}.docx`);
@@ -2303,6 +2860,11 @@
             console.error(err);
             showToast('True .docx export failed.', 'error');
           }
+          return;
+        }
+
+        if (format === 'print_pdf') {
+          openVectorPrintPdf(title, htmlContent);
           return;
         }
 
@@ -2316,7 +2878,7 @@
           try {
             showToast('Generating A4 PDF...', 'info');
             const clone = buildPrintableClone(htmlContent);
-            const opt = { margin: 12, filename: `${title}.pdf`, html2canvas: { scale: 2 }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } };
+            const opt = { margin: 12, filename: `${title}.pdf`, html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } };
             if (format === 'pdf') {
               await window.html2pdf().set(opt).from(clone).save();
               await logAction('EXPORT_PDF', `${title}.pdf`);
@@ -2347,7 +2909,7 @@
 
         let blob, ext;
         if (format === 'html') {
-          blob = new Blob([`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title}</title><style>body{font-family:sans-serif;max-width:800px;margin:2rem auto;line-height:1.65;}</style></head><body>${htmlContent}</body></html>`], { type: 'text/html' });
+          blob = new Blob([`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font-family:sans-serif;max-width:800px;margin:2rem auto;line-height:1.65;}</style></head><body>${sanitizeHtml(htmlContent)}</body></html>`], { type: 'text/html' });
           ext = 'html';
         } else {
           blob = new Blob([docEditor.innerText], { type: 'text/plain' });
@@ -2362,12 +2924,14 @@
     async function downloadFile(file) {
       if (file.type === 'doc') {
         try {
-          const blob = await exportTrueDocxBlob(file.content || '');
+          showToast(`Preparing "${file.name}.docx"...`, 'info');
+          const html = await fetchDocHtml(file);
+          const blob = await exportTrueDocxBlob(html);
           triggerBlobDownload(blob, `${file.name}.docx`);
           await logAction('EXPORT_DOCX', `${file.name}.docx`);
           showToast(`Downloaded "${file.name}.docx"`, 'success');
-        } catch {
-          showToast('Download failed.', 'error');
+        } catch (err) {
+          showToast(`Download failed: ${err.message}`, 'error');
         }
         return;
       }
@@ -2401,13 +2965,22 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    // ==================== 4. BUILT-IN PDF CONVERTER & TOOLBOX ====================
+    // ==================== 4. BUILT-IN WORD & PDF CONVERTER TOOLBOX ====================
     function openPdfToolbox() {
-      const sel = document.getElementById('pdf2docVaultSelect');
+      const vaultDocs = allFiles.filter(f => f.type === 'doc');
       const vaultPdfs = allFiles.filter(f => f.mimeType === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
-      sel.innerHTML = `<option value="">-- Select a PDF in Vault (${vaultPdfs.length}) --</option>` +
+
+      document.getElementById('word2pdfVaultSelect').innerHTML =
+        `<option value="">-- Select a Word Doc in Vault (${vaultDocs.length}) --</option>` +
+        vaultDocs.map(f => `<option value="${f.id}">${escapeHtml(f.name)}</option>`).join('');
+
+      const pdfOpts = `<option value="">-- Select a PDF in Vault (${vaultPdfs.length}) --</option>` +
         vaultPdfs.map(f => `<option value="${f.id}">${escapeHtml(f.name)}</option>`).join('');
+      document.getElementById('pdf2docVaultSelect').innerHTML = pdfOpts;
+      document.getElementById('mergePdfVaultSelect').innerHTML = pdfOpts;
+
       document.getElementById('pdfToolsModal').classList.remove('hidden');
+      lucide.createIcons();
     }
 
     document.getElementById('openPdfToolsBtn').addEventListener('click', openPdfToolbox);
@@ -2421,66 +2994,176 @@
             ? 'pdf-tab-btn px-3.5 py-2 rounded-t-xl font-medium bg-oled-card text-violet-300 border-t border-x border-oled-border'
             : 'pdf-tab-btn px-3.5 py-2 rounded-t-xl font-medium text-zinc-400 hover:text-white';
         });
-        ['pdf2doc', 'img2pdf', 'mergepdf'].forEach(t => {
+        ['word2pdf', 'pdf2doc', 'img2pdf', 'mergepdf'].forEach(t => {
           document.getElementById(`pdfTab_${t}`).classList.toggle('hidden', t !== tab);
         });
       });
     });
 
-    // Tool 1: PDF -> Editable Word Doc
+    async function resolveWord2PdfSource() {
+      const vaultId = document.getElementById('word2pdfVaultSelect').value;
+      const diskFile = document.getElementById('word2pdfFileInput').files[0];
+      if (diskFile) {
+        const html = await convertDocxArrayBufferToHtml(await diskFile.arrayBuffer());
+        return { title: diskFile.name.replace(/\.docx$/i, ''), html };
+      }
+      if (vaultId) {
+        const vf = allFiles.find(f => f.id === vaultId);
+        if (!vf) throw new Error('Vault Word Doc not found.');
+        const html = await fetchDocHtml(vf);
+        return { title: vf.name, html };
+      }
+      throw new Error('Select a Vault Word Doc or upload a .docx file first.');
+    }
+
+    document.getElementById('dlWord2PdfBtn').addEventListener('click', async () => {
+      const statusEl = document.getElementById('word2pdfStatus');
+      try {
+        if (!window.html2pdf) throw new Error('html2pdf unavailable offline.');
+        statusEl.textContent = 'Converting Word document to A4 PDF...';
+        const { title, html } = await resolveWord2PdfSource();
+        const clone = buildPrintableClone(html);
+        const opt = { margin: 12, filename: `${title}.pdf`, html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } };
+        await window.html2pdf().set(opt).from(clone).save();
+        statusEl.textContent = `Downloaded "${title}.pdf".`;
+        showToast(`Exported "${title}.pdf"`, 'success');
+      } catch (err) {
+        statusEl.textContent = err.message;
+        showToast(err.message, 'error');
+      }
+    });
+
+    document.getElementById('saveWord2PdfVaultBtn').addEventListener('click', async () => {
+      if (!isEditUnlocked) { showToast('Unlock Edit Mode to save PDF to Vault.', 'warn'); promptUnlockEditMode(); return; }
+      const statusEl = document.getElementById('word2pdfStatus');
+      try {
+        if (!window.html2pdf) throw new Error('html2pdf unavailable offline.');
+        statusEl.textContent = 'Converting & uploading PDF to Vault...';
+        const { title, html } = await resolveWord2PdfSource();
+        const clone = buildPrintableClone(html);
+        const opt = { margin: 12, filename: `${title}.pdf`, html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } };
+        const pdfBlob = await window.html2pdf().set(opt).from(clone).outputPdf('blob');
+        const dataUri = await blobToDataURL(pdfBlob);
+        await persistNewUpload({
+          name: `${title}.pdf`,
+          directory: activeDir,
+          type: 'upload',
+          mimeType: 'application/pdf',
+          content: dataUri,
+          size: pdfBlob.size,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          updatedBy: sessionUserName
+        }, pdfBlob);
+        statusEl.textContent = `Saved "${title}.pdf" to your active Vault directory.`;
+        showToast(`Saved "${title}.pdf" to Vault.`, 'success');
+      } catch (err) {
+        statusEl.textContent = err.message;
+        showToast(err.message, 'error');
+      }
+    });
+
+    document.getElementById('printWord2PdfBtn').addEventListener('click', async () => {
+      try {
+        const { title, html } = await resolveWord2PdfSource();
+        openVectorPrintPdf(title, html);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
     document.getElementById('runPdf2DocBtn').addEventListener('click', async () => {
       if (!window.pdfjsLib) { showToast('PDF.js unavailable offline.', 'error'); return; }
       const diskFile = document.getElementById('pdf2docFileInput').files[0];
       const vaultId = document.getElementById('pdf2docVaultSelect').value;
+      const useOcr = document.getElementById('pdf2docOcrToggle').checked;
       const statusEl = document.getElementById('pdf2docStatus');
 
       let arrayBuf = null;
-      if (diskFile) {
-        extractedPdfTitle = diskFile.name.replace(/\.pdf$/i, '');
-        arrayBuf = await diskFile.arrayBuffer();
-      } else if (vaultId) {
-        const vf = allFiles.find(f => f.id === vaultId);
-        if (!vf) return;
-        extractedPdfTitle = vf.name.replace(/\.pdf$/i, '');
-        const res = await fetch(vf.content);
-        arrayBuf = await res.arrayBuffer();
-      } else {
-        showToast('Select a PDF from disk or Vault first.', 'warn');
-        return;
-      }
-
       try {
-        statusEl.textContent = 'Extracting text page-by-page...';
+        if (diskFile) {
+          extractedPdfTitle = diskFile.name.replace(/\.pdf$/i, '');
+          arrayBuf = await diskFile.arrayBuffer();
+        } else if (vaultId) {
+          const vf = allFiles.find(f => f.id === vaultId);
+          if (!vf) return;
+          extractedPdfTitle = vf.name.replace(/\.pdf$/i, '');
+          statusEl.textContent = 'Downloading PDF from Vault...';
+          arrayBuf = await fetchUploadBytes(vf);
+        } else {
+          showToast('Select a PDF from disk or Vault first.', 'warn');
+          return;
+        }
+
+        statusEl.textContent = 'Parsing PDF pages...';
         const pdf = await window.pdfjsLib.getDocument({ data: arrayBuf }).promise;
         let fullText = '';
+        let htmlParts = [`<h1>${escapeHtml(extractedPdfTitle)}</h1>`];
+        let ocrPagesRun = 0;
+
         for (let i = 1; i <= pdf.numPages; i++) {
           const page = await pdf.getPage(i);
           const content = await page.getTextContent();
-          const pageStr = content.items.map(it => it.str).join(' ');
-          fullText += `--- Page ${i} ---\n${pageStr}\n\n`;
+          const pageStr = content.items.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim();
+
+          if (pageStr.length < 40 && useOcr && isSupabaseMode() && ocrPagesRun < 10) {
+            ocrPagesRun++;
+            statusEl.textContent = `Page ${i}/${pdf.numPages} looks scanned — running Vision AI OCR...`;
+            const viewport = page.getViewport({ scale: 1.5 });
+            const canvas = document.createElement('canvas');
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+            const imgData = canvas.toDataURL('image/jpeg', 0.82);
+            try {
+              const ocrMd = await runDirectVisionPrompt(
+                imgData,
+                `Transcribe all text, headings, and tables on page ${i} verbatim in clean Markdown. Output only the transcribed content.`
+              );
+              fullText += `--- Page ${i} (Vision OCR) ---\n${ocrMd}\n\n`;
+              htmlParts.push(`<h2>Page ${i}</h2>${renderMarkdown(ocrMd)}`);
+            } catch {
+              fullText += `--- Page ${i} ---\n${pageStr || '[Scanned page — OCR failed]'}\n\n`;
+              htmlParts.push(`<h2>Page ${i}</h2><p>${escapeHtml(pageStr || '[Scanned page]')}</p>`);
+            }
+          } else {
+            fullText += `--- Page ${i} ---\n${pageStr}\n\n`;
+            htmlParts.push(`<h2>Page ${i}</h2><p>${escapeHtml(pageStr)}</p>`);
+          }
         }
+
         extractedPdfText = fullText.trim();
+        extractedPdfHtml = sanitizeHtml(htmlParts.join(''));
         const prev = document.getElementById('pdf2docPreview');
         prev.value = extractedPdfText;
         prev.classList.remove('hidden');
         document.getElementById('saveExtractedToVaultBtn').classList.remove('hidden');
-        statusEl.textContent = `Extracted ${pdf.numPages} page(s). Ready to open in Word Editor.`;
+        document.getElementById('dlExtractedDocxBtn').classList.remove('hidden');
+        statusEl.textContent = `Converted ${pdf.numPages} page(s)${ocrPagesRun ? ` (${ocrPagesRun} via Vision OCR)` : ''}. Open in Word Editor or download .docx.`;
       } catch (err) {
         console.error(err);
-        statusEl.textContent = 'Failed to extract text from PDF.';
-        showToast('PDF extraction failed.', 'error');
+        statusEl.textContent = `Failed to convert PDF: ${err.message}`;
+        showToast('PDF conversion failed.', 'error');
       }
     });
 
     document.getElementById('saveExtractedToVaultBtn').addEventListener('click', async () => {
       if (!isEditUnlocked) { showToast('Unlock Edit Mode to open in Word Editor.', 'warn'); promptUnlockEditMode(); return; }
-      const html = `<h1>${escapeHtml(extractedPdfTitle)}</h1>` +
-        extractedPdfText.split('\n\n').map(p => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('');
       document.getElementById('pdfToolsModal').classList.add('hidden');
-      await createNewDocument(extractedPdfTitle, html);
+      await createNewDocument(extractedPdfTitle, extractedPdfHtml || `<p>${escapeHtml(extractedPdfText)}</p>`);
     });
 
-    // Tool 2: Images -> PDF (With Up/Down Reorder)
+    document.getElementById('dlExtractedDocxBtn').addEventListener('click', async () => {
+      try {
+        showToast('Building true .docx...', 'info');
+        const blob = await exportTrueDocxBlob(extractedPdfHtml || `<p>${escapeHtml(extractedPdfText)}</p>`);
+        triggerBlobDownload(blob, `${extractedPdfTitle}.docx`);
+        showToast(`Downloaded "${extractedPdfTitle}.docx"`, 'success');
+      } catch (err) {
+        showToast(`Export failed: ${err.message}`, 'error');
+      }
+    });
+
     function renderImg2PdfList() {
       const container = document.getElementById('img2pdfList');
       container.innerHTML = img2pdfFiles.map((f, i) => `
@@ -2514,8 +3197,15 @@
       if (img2pdfFiles.length === 0) throw new Error('Select at least one image');
       const pdfDoc = await window.PDFLib.PDFDocument.create();
       for (const file of img2pdfFiles) {
-        const bytes = await file.arrayBuffer();
-        const img = file.type === 'image/png' ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes);
+        let bytes, isPng = file.type === 'image/png';
+        if (file.type === 'image/webp') {
+          const jpgUrl = await compressImageToDataUrl(file, 2000, 0.92);
+          bytes = await (await fetch(jpgUrl)).arrayBuffer();
+          isPng = false;
+        } else {
+          bytes = await file.arrayBuffer();
+        }
+        const img = isPng ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes);
         const page = pdfDoc.addPage([595.28, 841.89]);
         const scale = Math.min(555 / img.width, 800 / img.height, 1);
         const w = img.width * scale, h = img.height * scale;
@@ -2547,20 +3237,56 @@
       } catch (err) { showToast(err.message, 'error'); }
     });
 
-    // Tool 3: Merge PDFs
+    function renderMergePdfList() {
+      const container = document.getElementById('mergePdfList');
+      container.innerHTML = mergePdfItems.map((item, i) => `
+        <div class="px-3 py-1.5 rounded-lg bg-black border border-oled-border flex items-center justify-between gap-2">
+          <span class="truncate">${i + 1}. ${escapeHtml(item.name)}</span>
+          <div class="flex items-center gap-1 shrink-0">
+            <span class="text-zinc-500 mr-1">${formatBytes(item.size || 0)}</span>
+            <button data-mup="${i}" class="merge-up p-1 rounded hover:bg-oled-hover text-zinc-400 hover:text-white"><i data-lucide="arrow-up" class="w-3 h-3"></i></button>
+            <button data-mdn="${i}" class="merge-dn p-1 rounded hover:bg-oled-hover text-zinc-400 hover:text-white"><i data-lucide="arrow-down" class="w-3 h-3"></i></button>
+            <button data-mrm="${i}" class="merge-rm p-1 rounded hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400"><i data-lucide="x" class="w-3 h-3"></i></button>
+          </div>
+        </div>
+      `).join('');
+      lucide.createIcons();
+      container.querySelectorAll('.merge-up').forEach(b => b.addEventListener('click', () => {
+        const idx = Number(b.dataset.mup);
+        if (idx > 0) { [mergePdfItems[idx - 1], mergePdfItems[idx]] = [mergePdfItems[idx], mergePdfItems[idx - 1]]; renderMergePdfList(); }
+      }));
+      container.querySelectorAll('.merge-dn').forEach(b => b.addEventListener('click', () => {
+        const idx = Number(b.dataset.mdn);
+        if (idx < mergePdfItems.length - 1) { [mergePdfItems[idx + 1], mergePdfItems[idx]] = [mergePdfItems[idx], mergePdfItems[idx + 1]]; renderMergePdfList(); }
+      }));
+      container.querySelectorAll('.merge-rm').forEach(b => b.addEventListener('click', () => {
+        mergePdfItems.splice(Number(b.dataset.mrm), 1);
+        renderMergePdfList();
+      }));
+    }
+
     document.getElementById('mergePdfInput').addEventListener('change', (e) => {
-      mergePdfFiles = Array.from(e.target.files);
-      document.getElementById('mergePdfList').innerHTML = mergePdfFiles.map((f, i) =>
-        `<div class="px-3 py-1.5 rounded-lg bg-black border border-oled-border flex justify-between"><span>${i + 1}. ${escapeHtml(f.name)}</span><span class="text-zinc-500">${formatBytes(f.size)}</span></div>`
-      ).join('');
+      for (const f of Array.from(e.target.files)) {
+        mergePdfItems.push({ name: f.name, size: f.size, getBytes: () => f.arrayBuffer() });
+      }
+      e.target.value = '';
+      renderMergePdfList();
+    });
+
+    document.getElementById('addVaultPdfMergeBtn').addEventListener('click', () => {
+      const id = document.getElementById('mergePdfVaultSelect').value;
+      const vf = allFiles.find(f => f.id === id);
+      if (!vf) return;
+      mergePdfItems.push({ name: `[Vault] ${vf.name}`, size: vf.size, getBytes: () => fetchUploadBytes(vf) });
+      renderMergePdfList();
     });
 
     async function buildMergedPdfBytes() {
       if (!window.PDFLib) throw new Error('pdf-lib unavailable offline');
-      if (mergePdfFiles.length < 2) throw new Error('Select at least 2 PDF files to merge');
+      if (mergePdfItems.length < 2) throw new Error('Add at least 2 PDF files to merge');
       const merged = await window.PDFLib.PDFDocument.create();
-      for (const file of mergePdfFiles) {
-        const src = await window.PDFLib.PDFDocument.load(await file.arrayBuffer());
+      for (const item of mergePdfItems) {
+        const src = await window.PDFLib.PDFDocument.load(await item.getBytes());
         const pages = await merged.copyPages(src, src.getPageIndices());
         pages.forEach(p => merged.addPage(p));
       }
@@ -2590,14 +3316,76 @@
       } catch (err) { showToast(err.message, 'error'); }
     });
 
-    // ==================== 5. EPHEMERAL VAULT AI ASSISTANT ====================
+    // ==================== 5. EPHEMERAL MULTIMODAL VAULT AI ====================
     const aiPanel = document.getElementById('aiPanel');
     document.getElementById('toggleAiBtn').addEventListener('click', () => aiPanel.classList.toggle('hidden'));
     document.getElementById('closeAiPanelBtn').addEventListener('click', () => aiPanel.classList.add('hidden'));
     document.getElementById('clearAiChatBtn').addEventListener('click', () => {
       aiMessages = [];
+      aiPendingImages = [];
+      renderAiPendingImages();
       renderAiMessages();
       showToast('Session AI chat cleared.', 'info');
+    });
+
+    function setAiMode(mode) {
+      aiMode = mode;
+      document.getElementById('aiModeOpenBtn').className = mode === 'open'
+        ? 'py-1 rounded-lg font-medium bg-violet-600 text-white transition'
+        : 'py-1 rounded-lg font-medium text-zinc-400 hover:text-white transition';
+      document.getElementById('aiModeDocBtn').className = mode === 'doc'
+        ? 'py-1 rounded-lg font-medium bg-violet-600 text-white transition'
+        : 'py-1 rounded-lg font-medium text-zinc-400 hover:text-white transition';
+      document.getElementById('shareDocToggle').checked = (mode === 'doc');
+    }
+    document.getElementById('aiModeOpenBtn').addEventListener('click', () => setAiMode('open'));
+    document.getElementById('aiModeDocBtn').addEventListener('click', () => setAiMode('doc'));
+    document.getElementById('shareDocToggle').addEventListener('change', (e) => setAiMode(e.target.checked ? 'doc' : 'open'));
+    setAiMode('open');
+
+    function renderAiPendingImages() {
+      const bar = document.getElementById('aiPendingImagesBar');
+      if (aiPendingImages.length === 0) {
+        bar.classList.add('hidden');
+        bar.innerHTML = '';
+        return;
+      }
+      bar.classList.remove('hidden');
+      bar.innerHTML = aiPendingImages.map((im, i) => `
+        <div class="relative shrink-0 group">
+          <img src="${im.dataUrl}" alt="${escapeHtml(im.name)}" class="w-12 h-12 rounded-lg object-cover border border-violet-500/40" />
+          <button type="button" data-rmaiimg="${i}" class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] flex items-center justify-center">×</button>
+        </div>
+      `).join('');
+      bar.querySelectorAll('[data-rmaiimg]').forEach(b => b.addEventListener('click', () => {
+        aiPendingImages.splice(Number(b.dataset.rmaiimg), 1);
+        renderAiPendingImages();
+      }));
+    }
+
+    async function addAiPendingImage(file) {
+      if (aiPendingImages.length >= 3) {
+        showToast('Max 3 images per AI message.', 'warn');
+        return;
+      }
+      const dataUrl = await compressImageToDataUrl(file, 1400, 0.84);
+      aiPendingImages.push({ name: file.name || 'image.jpg', dataUrl });
+      renderAiPendingImages();
+    }
+
+    document.getElementById('aiAttachImgBtn').addEventListener('click', () => document.getElementById('aiImageFileInput').click());
+    document.getElementById('aiImageFileInput').addEventListener('change', async (e) => {
+      for (const f of Array.from(e.target.files)) await addAiPendingImage(f);
+      e.target.value = '';
+    });
+    document.getElementById('aiPromptInput').addEventListener('paste', async (e) => {
+      const items = Array.from(e.clipboardData?.items || []);
+      const imgItem = items.find(it => it.type.startsWith('image/'));
+      if (imgItem) {
+        e.preventDefault();
+        const f = imgItem.getAsFile();
+        if (f) await addAiPendingImage(f);
+      }
     });
 
     document.querySelectorAll('.ai-chip').forEach(chip => {
@@ -2607,42 +3395,88 @@
       });
     });
 
-    async function callGeminiWithBackoff(promptText) {
+    async function runDirectVisionPrompt(imageDataUrl, promptText) {
+      if (!isSupabaseMode()) throw new Error('Vision AI requires Live Supabase Cloud mode.');
+      const data = await supabaseApi('ai_chat', {
+        temperature: 0.25,
+        messages: [
+          {
+            role: 'system',
+            content: 'You are Vault AI Vision, an expert OCR, visual identification, and image verification engine. Be thorough, precise, and direct.'
+          },
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: promptText },
+              { type: 'image_url', image_url: { url: imageDataUrl } }
+            ]
+          }
+        ]
+      });
+      return data.reply || 'No response generated.';
+    }
+
+    async function runVisionVerifyInChat(imageDataUrl, label = 'Image') {
+      aiPanel.classList.remove('hidden');
+      aiPendingImages = [{ name: label, dataUrl: imageDataUrl }];
+      renderAiPendingImages();
+      document.getElementById('aiPromptInput').value = `Identify everything in "${label}", transcribe any visible text/numbers/equations, and verify its contents or flag any anomalies or inconsistencies.`;
+      document.getElementById('aiChatForm').dispatchEvent(new Event('submit'));
+    }
+
+    async function callVaultAi(promptText, attachedImages = []) {
       const attachDoc = document.getElementById('shareDocToggle').checked;
       const activeFile = allFiles.find(f => f.id === activeFileId);
-      let sysPrompt = "You are Vault AI, a concise, helpful academic and writing assistant inside a personal document workspace. Format responses with clean Markdown.";
+
+      let sysPrompt = aiMode === 'open'
+        ? "You are Vault AI, a direct, highly capable general, technical, coding, research, and writing assistant. Answer thoroughly without unnecessary brevity or artificial topic restrictions. Use clean Markdown."
+        : "You are Vault AI, an expert document, writing, coding, and visual-verification assistant inside VaultSpace. Use the attached document and images when relevant, give thorough answers, and format with clean Markdown.";
+
+      let docImages = [];
       if (attachDoc && activeFile && activeFile.type === 'doc') {
-        const plain = docEditor.innerText.trim().slice(0, 8000);
+        const plain = docEditor.innerText.trim().slice(0, 30000);
         if (plain) sysPrompt += `\n\nAttached open document:\nTitle: "${activeFile.name}"\nContent:\n${plain}`;
+        if (attachedImages.length === 0) {
+          const imgs = Array.from(docEditor.querySelectorAll('img')).slice(0, 2);
+          for (const im of imgs) {
+            try {
+              const d = await imageSrcToDataUrl(im.src);
+              if (d) docImages.push(d);
+            } catch {}
+          }
+        }
+      }
+
+      const finalImages = [...attachedImages.map(x => x.dataUrl), ...docImages].slice(0, 3);
+
+      const messages = [{ role: 'system', content: sysPrompt }];
+      const history = aiMessages.slice(0, -1).slice(-12);
+      for (const h of history) {
+        messages.push({ role: h.role === 'ai' ? 'assistant' : 'user', content: h.text });
+      }
+
+      if (finalImages.length > 0) {
+        messages.push({
+          role: 'user',
+          content: [
+            { type: 'text', text: promptText },
+            ...finalImages.map(url => ({ type: 'image_url', image_url: { url } }))
+          ]
+        });
+      } else {
+        messages.push({ role: 'user', content: promptText });
       }
 
       if (isSupabaseMode()) {
-        const data = await supabaseApi('ai_chat', {
-          contents: [{ parts: [{ text: promptText }] }],
-          systemInstruction: { parts: [{ text: sysPrompt }] }
-        });
-        return data.reply || 'No response generated.';
+        const data = await supabaseApi('ai_chat', { messages, temperature: 0.6 });
+        return {
+          reply: data.reply || 'No response generated.',
+          model: data.model || '',
+          vision: Boolean(data.vision)
+        };
       }
 
-      const apiKey = "";
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-      const payload = {
-        contents: [{ parts: [{ text: promptText }] }],
-        systemInstruction: { parts: [{ text: sysPrompt }] }
-      };
-
-      const delays = [1000, 2000, 4000];
-      for (let i = 0; i <= delays.length; i++) {
-        try {
-          const res = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const data = await res.json();
-          return data?.candidates?.[0]?.content?.parts?.[0]?.text || 'No response generated.';
-        } catch (err) {
-          if (i === delays.length) throw err;
-          await new Promise(r => setTimeout(r, delays[i]));
-        }
-      }
+      return { reply: 'Connect Supabase Cloud mode to use Groq Multimodal AI.', model: 'offline', vision: false };
     }
 
     document.getElementById('aiChatForm').addEventListener('submit', async (e) => {
@@ -2650,16 +3484,22 @@
       if (isAiLoading) return;
       const inp = document.getElementById('aiPromptInput');
       const text = inp.value.trim();
-      if (!text) return;
+      if (!text && aiPendingImages.length === 0) return;
+
+      const imgsToSend = [...aiPendingImages];
+      const prompt = text || 'Identify and verify the attached image(s).';
       inp.value = '';
-      aiMessages.push({ role: 'user', text });
+      aiPendingImages = [];
+      renderAiPendingImages();
+
+      aiMessages.push({ role: 'user', text: prompt, images: imgsToSend.map(x => x.dataUrl) });
       isAiLoading = true;
       renderAiMessages();
       try {
-        const reply = await callGeminiWithBackoff(text);
-        aiMessages.push({ role: 'ai', text: reply });
-      } catch {
-        aiMessages.push({ role: 'ai', text: 'Unable to reach Vault AI right now. Please try again.' });
+        const res = await callVaultAi(prompt, imgsToSend);
+        aiMessages.push({ role: 'ai', text: res.reply, model: res.model, vision: res.vision });
+      } catch (err) {
+        aiMessages.push({ role: 'ai', text: `Vault AI error: ${err.message || 'Unable to reach server.'}` });
       } finally {
         isAiLoading = false;
         renderAiMessages();
@@ -2668,7 +3508,7 @@
 
     function renderMarkdown(md) {
       let html = escapeHtml(md);
-      html = html.replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>');
+      html = html.replace(/```[a-zA-Z0-9_-]*\n?([\s\S]*?)```/g, '<pre><code>$1</code></pre>');
       html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
       html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
       html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
@@ -2677,6 +3517,7 @@
       for (const line of lines) {
         if (/^###\s+/.test(line)) { if (inList) { out += '</ul>'; inList = false; } out += `<h3>${line.replace(/^###\s+/, '')}</h3>`; }
         else if (/^##\s+/.test(line)) { if (inList) { out += '</ul>'; inList = false; } out += `<h2>${line.replace(/^##\s+/, '')}</h2>`; }
+        else if (/^#\s+/.test(line)) { if (inList) { out += '</ul>'; inList = false; } out += `<h1>${line.replace(/^#\s+/, '')}</h1>`; }
         else if (/^\s*[-*]\s+/.test(line)) {
           if (!inList) { out += '<ul>'; inList = true; }
           out += `<li>${line.replace(/^\s*[-*]\s+/, '')}</li>`;
@@ -2692,19 +3533,26 @@
     function renderAiMessages() {
       const container = document.getElementById('aiMessagesContainer');
       if (aiMessages.length === 0) {
-        container.innerHTML = `<div class="text-xs text-zinc-400 bg-black border border-oled-border rounded-xl p-3 leading-relaxed">Hi! I'm <strong>Vault AI</strong>. Chats live strictly in temporary memory and wipe on refresh, logout, Idle Lock, or Panic Lock.</div>`;
+        container.innerHTML = `<div class="text-xs text-zinc-400 bg-black border border-oled-border rounded-xl p-3 leading-relaxed">Hi! I'm <strong>Vault AI</strong> (Groq <code>gpt-oss-120b</code> + <code>qwen3.8-27b</code> Vision). Ask anything in <strong>Open Assistant</strong> mode, or attach/paste images to identify, OCR, and verify them. Zero chat persistence — wipes on lock.</div>`;
         return;
       }
       container.innerHTML = aiMessages.map((m, idx) => {
         if (m.role === 'user') {
-          return `<div class="flex justify-end"><div class="max-w-[85%] rounded-2xl rounded-tr-sm bg-violet-600 text-white px-3.5 py-2 text-xs whitespace-pre-wrap">${escapeHtml(m.text)}</div></div>`;
+          const thumbs = (m.images || []).map(src => `<img src="${src}" class="w-16 h-16 rounded-lg object-cover border border-white/25" />`).join('');
+          return `
+            <div class="flex flex-col items-end gap-1">
+              ${thumbs ? `<div class="flex gap-1.5 flex-wrap justify-end">${thumbs}</div>` : ''}
+              <div class="max-w-[85%] rounded-2xl rounded-tr-sm bg-violet-600 text-white px-3.5 py-2 text-xs whitespace-pre-wrap">${escapeHtml(m.text)}</div>
+            </div>`;
         }
+        const badge = m.model ? `<span class="text-[9px] font-mono text-zinc-500 px-1.5">${escapeHtml(m.model.split('/').pop())}${m.vision ? ' · Vision' : ''}</span>` : '';
         return `
           <div class="flex flex-col items-start gap-1.5">
-            <div class="ai-md max-w-[94%] rounded-2xl rounded-tl-sm bg-black border border-oled-border text-zinc-200 px-3.5 py-2.5 text-xs leading-relaxed">${renderMarkdown(m.text)}</div>
-            <div class="flex items-center gap-1.5 pl-1">
+            <div class="ai-md max-w-[95%] rounded-2xl rounded-tl-sm bg-black border border-oled-border text-zinc-200 px-3.5 py-2.5 text-xs leading-relaxed">${renderMarkdown(m.text)}</div>
+            <div class="flex items-center gap-1.5 pl-1 flex-wrap">
               <button data-copy="${idx}" class="ai-copy-btn text-[10px] px-2 py-1 rounded-lg bg-oled-card hover:bg-oled-hover text-zinc-300 border border-oled-border flex items-center gap-1"><i data-lucide="copy" class="w-3 h-3"></i> Copy</button>
               <button data-insert="${idx}" class="ai-insert-btn text-[10px] px-2 py-1 rounded-lg bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/30 flex items-center gap-1"><i data-lucide="file-plus" class="w-3 h-3"></i> Insert into Doc</button>
+              ${badge}
             </div>
           </div>
         `;
@@ -2724,9 +3572,10 @@
           if (!isEditUnlocked) { showToast('Unlock Edit Mode to insert into document.', 'warn'); promptUnlockEditMode(); return; }
           const activeFile = allFiles.find(f => f.id === activeFileId);
           if (!activeFile || activeFile.type !== 'doc') { showToast('Open a Word document first.', 'warn'); return; }
-          docEditor.innerHTML += renderMarkdown(aiMessages[btn.dataset.insert]?.text || '');
+          docEditor.innerHTML += sanitizeHtml(renderMarkdown(aiMessages[btn.dataset.insert]?.text || ''));
           updateWordCount();
           setDirty(true);
+          scheduleAutoSave();
           showToast('Inserted into document.', 'success');
         });
       });
@@ -2772,7 +3621,6 @@
       });
     });
 
-    // Test Supabase Edge Function URL
     document.getElementById('testSupabaseBtn').addEventListener('click', async () => {
       const url = document.getElementById('setSupabaseUrl').value.trim();
       const resEl = document.getElementById('testSupabaseResult');
@@ -2784,9 +3632,10 @@
       resEl.textContent = 'Testing connection...';
       resEl.className = 'text-[11px] text-zinc-400';
       try {
-        const res = await fetch(url, { method: 'OPTIONS' });
-        if (res.ok || res.status === 204 || res.status === 200) {
-          resEl.textContent = 'Endpoint reachable! Save Settings to switch to Live Supabase Cloud.';
+        const res = await fetch(url, { method: 'GET' });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          resEl.textContent = `Connected (${data.service} v${data.version || '1.0'} · ${data.ai})!`;
           resEl.className = 'text-[11px] text-emerald-400';
         } else {
           resEl.textContent = `Endpoint responded with HTTP ${res.status}.`;
@@ -2874,10 +3723,15 @@
       const newAccessPw = document.getElementById('setAccessPw').value;
       const newEditPw = document.getElementById('setEditPw').value;
 
+      if (newAccessPw && newAccessPw.length < 8) { showToast('Access password must be at least 8 characters.', 'error'); return; }
+      if (newEditPw && newEditPw.length < 8) { showToast('Master Edit password must be at least 8 characters.', 'error'); return; }
+
+      const safeIdle = isNaN(newIdle) ? 10 : newIdle;
+
       vaultConfig = {
         dir1Name: newDir1,
         dir2Name: newDir2,
-        idleMinutes: isNaN(newIdle) ? 10 : newIdle,
+        idleMinutes: safeIdle,
         supabaseFunctionUrl: newSbUrl,
         accessPasswordHash: newAccessPw ? await sha256(newAccessPw) : vaultConfig.accessPasswordHash,
         editPasswordHash: newEditPw ? await sha256(newEditPw) : vaultConfig.editPasswordHash
@@ -2887,14 +3741,19 @@
 
       if (isSupabaseMode()) {
         try {
-          await supabaseApi('update_settings', {
+          const res = await supabaseApi('update_settings', {
             dir1Name: newDir1,
             dir2Name: newDir2,
+            idleMinutes: safeIdle,
             newAccessPassword: newAccessPw || undefined,
             newEditPassword: newEditPw || undefined
           });
+          if (res.token) {
+            sessionStorage.setItem('vault_token', res.token);
+          }
         } catch (err) {
-          console.warn('Supabase settings sync:', err);
+          showToast(`Settings sync failed: ${err.message}`, 'error');
+          return;
         }
         updateConnectionBadge('Live Supabase Cloud', 'Connected to Supabase vault-api Edge Function', true);
       } else {
@@ -2911,7 +3770,7 @@
       await logAction('SETTINGS_UPDATED', 'Vault Configuration');
       document.getElementById('setAccessPw').value = '';
       document.getElementById('setEditPw').value = '';
-      showToast('Settings saved.', 'success');
+      showToast('Settings saved securely.', 'success');
     });
 
     // ==================== MODALS & MOBILE SIDEBAR ====================
@@ -2959,7 +3818,6 @@
       });
     }
 
-    // Boot VaultSpace
     initVault();
   </script>
 </body>
