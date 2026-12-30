@@ -229,7 +229,7 @@
           </div>
           <div>
             <h1 class="text-xl font-bold text-white tracking-tight">VaultSpace</h1>
-            <p class="text-xs text-zinc-400">Encrypted File Vault · Word, PDF & Vision AI</p>
+            <p class="text-xs text-zinc-400">Zero-Trust Cloud Vault · Word, PDF & Vision AI</p>
           </div>
         </div>
 
@@ -392,7 +392,7 @@
 
         <div id="fileListContainer" class="flex-1 overflow-y-auto p-2.5 space-y-1.5 select-text"></div>
 
-        <div class="p-3 border-t border-oled-border bg-black/60 space-y-1.5">
+        <div class="p-3 border-t border-oled-border bg-black/60 space-y-2">
           <div class="flex items-center justify-between text-[11px]">
             <span class="text-zinc-400 flex items-center gap-1.5"><i data-lucide="hard-drive" class="w-3 h-3 text-violet-400"></i> Vault Storage</span>
             <span id="storageUsedText" class="font-mono text-zinc-300">0 KB</span>
@@ -400,6 +400,10 @@
           <div class="w-full h-1.5 rounded-full bg-oled-card overflow-hidden border border-oled-border">
             <div id="storageBarFill" class="h-full bg-violet-500 rounded-full transition-all duration-300" style="width: 2%"></div>
           </div>
+          <button id="openTrashBtn" class="hidden w-full py-1.5 px-2.5 rounded-lg bg-oled-card hover:bg-oled-hover border border-oled-border text-[11px] text-zinc-300 flex items-center justify-between transition">
+            <span class="flex items-center gap-1.5"><i data-lucide="trash-2" class="w-3.5 h-3.5 text-rose-400"></i> Trash &amp; Recovery</span>
+            <span id="trashCountBadge" class="px-1.5 py-0.5 rounded-full bg-black border border-oled-border text-[10px] font-mono text-zinc-400">0</span>
+          </button>
         </div>
       </aside>
 
@@ -933,6 +937,9 @@
             <option value="USER_PUSH_FILE">USER_PUSH_FILE</option>
             <option value="RENAME">RENAME</option>
             <option value="MOVE">MOVE</option>
+            <option value="TRASH">TRASH</option>
+            <option value="RESTORE">RESTORE</option>
+            <option value="PURGE_TRASH">PURGE_TRASH</option>
             <option value="DELETE">DELETE</option>
             <option value="SETTINGS_UPDATED">SETTINGS_UPDATED</option>
           </select>
@@ -1085,14 +1092,43 @@
     </div>
   </div>
 
-  <!-- Delete File Confirmation Modal -->
+  <!-- Move to Trash Confirmation Modal (Reversible) -->
   <div id="deleteModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
     <div class="w-full max-w-sm bg-oled-panel border border-oled-border rounded-2xl p-5 shadow-2xl">
-      <h3 class="text-sm font-semibold text-white mb-2 flex items-center gap-2"><i data-lucide="trash-2" class="w-4 h-4 text-rose-400"></i> Delete File</h3>
-      <p class="text-xs text-zinc-400 mb-4">Permanently delete <strong id="deleteTargetName" class="text-white"></strong>? This cannot be undone.</p>
+      <h3 class="text-sm font-semibold text-white mb-2 flex items-center gap-2"><i data-lucide="trash-2" class="w-4 h-4 text-rose-400"></i> Move to Trash</h3>
+      <p class="text-xs text-zinc-400 mb-4">Move <strong id="deleteTargetName" class="text-white"></strong> to Trash? You can restore it anytime from <strong>Trash &amp; Recovery</strong>.</p>
       <div class="flex justify-end gap-2">
         <button type="button" class="close-modal px-3 py-1.5 rounded-lg text-xs text-zinc-300 hover:bg-oled-hover">Cancel</button>
-        <button type="button" id="confirmDeleteBtn" class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium">Delete</button>
+        <button type="button" id="confirmDeleteBtn" class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium">Move to Trash</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Trash & Recovery Modal (Owner Only) -->
+  <div id="trashModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+    <div class="w-full max-w-2xl max-h-[82vh] bg-oled-panel border border-oled-border rounded-2xl flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-oled-border flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-white flex items-center gap-2">
+          <i data-lucide="trash-2" class="w-4 h-4 text-rose-400"></i> Trash &amp; Recovery
+        </h3>
+        <div class="flex items-center gap-2">
+          <button type="button" id="emptyTrashBtn" class="px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 border border-rose-500/35 text-xs font-medium transition">Empty Trash</button>
+          <button class="close-modal text-zinc-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+      </div>
+      <div id="trashListContainer" class="flex-1 overflow-y-auto p-4 space-y-2 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- Duplicate File Conflict Modal (Overwrite vs Save as New Version) -->
+  <div id="conflictModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+    <div class="w-full max-w-sm bg-oled-panel border border-oled-border rounded-2xl p-5 shadow-2xl">
+      <h3 class="text-sm font-semibold text-white mb-2 flex items-center gap-2"><i data-lucide="copy-check" class="w-4 h-4 text-violet-400"></i> File Already Exists</h3>
+      <p class="text-xs text-zinc-400 mb-4"><strong id="conflictFileName" class="text-white"></strong> already exists in your cloud folder. Replace it or keep both as a new version?</p>
+      <div class="flex flex-wrap justify-end gap-2">
+        <button type="button" id="conflictCancelBtn" class="px-3 py-1.5 rounded-lg text-xs text-zinc-300 hover:bg-oled-hover">Cancel</button>
+        <button type="button" id="conflictVersionBtn" class="px-3.5 py-1.5 rounded-lg bg-oled-card hover:bg-oled-hover text-violet-300 border border-violet-500/40 text-xs font-medium">Save as New Version (v2)</button>
+        <button type="button" id="conflictOverwriteBtn" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium">Overwrite Existing</button>
       </div>
     </div>
   </div>
@@ -1106,9 +1142,7 @@
       supabaseFunctionUrl: 'https://axhosspmrhweaipqmyxi.supabase.co/functions/v1/vault-api'
     };
 
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    // Live Supabase Cloud mode (zero Firebase overhead)
 
     let docxLib = null;
     import("https://cdn.jsdelivr.net/npm/docx@9.21.0/+esm")
@@ -1233,14 +1267,68 @@
       });
     }
 
+    function hasUnsavedChanges() {
+      return Boolean(isLoggedIn && activeFileId && (isDirty || isInlineTextDirty));
+    }
+
+    function confirmDiscardUnsaved(actionLabel = 'continue') {
+      if (!hasUnsavedChanges()) return true;
+      return window.confirm(`You have unsaved changes. Discard them and ${actionLabel}?`);
+    }
+
+    window.addEventListener('beforeunload', (e) => {
+      if (hasUnsavedChanges()) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
+    function parseTrashEntry(f) {
+      const name = String(f.name || '');
+      if (!name.startsWith(TRASH_PREFIX)) return null;
+      const rest = name.slice(TRASH_PREFIX.length);
+      const p1 = rest.indexOf('/');
+      if (p1 <= 0) return null;
+      const origDir = rest.slice(0, p1) === 'dir2' ? 'dir2' : 'dir1';
+      const rest2 = rest.slice(p1 + 1);
+      const p2 = rest2.indexOf('/');
+      if (p2 <= 0) return null;
+      const deletedAt = Number(rest2.slice(0, p2)) || f.updatedAt || Date.now();
+      const origName = rest2.slice(p2 + 1) || 'Restored File';
+      return { ...f, origDir, origName, deletedAt };
+    }
+
+    function askConflictResolution(displayTarget) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('conflictModal');
+        document.getElementById('conflictFileName').textContent = displayTarget;
+        modal.classList.remove('hidden');
+
+        const cleanup = (choice) => {
+          modal.classList.add('hidden');
+          owBtn.removeEventListener('click', onOw);
+          verBtn.removeEventListener('click', onVer);
+          canBtn.removeEventListener('click', onCan);
+          resolve(choice);
+        };
+        const owBtn = document.getElementById('conflictOverwriteBtn');
+        const verBtn = document.getElementById('conflictVersionBtn');
+        const canBtn = document.getElementById('conflictCancelBtn');
+        const onOw = () => cleanup('overwrite');
+        const onVer = () => cleanup('version');
+        const onCan = () => cleanup('cancel');
+        owBtn.addEventListener('click', onOw);
+        verBtn.addEventListener('click', onVer);
+        canBtn.addEventListener('click', onCan);
+      });
+    }
+
     // ==================== STATE ====================
     let activeSupabaseUrl = BACKEND_CONFIG.supabaseFunctionUrl.trim();
     const isSupabaseMode = () => Boolean(activeSupabaseUrl);
 
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'vaultspace-opt1';
-    const sandboxFirebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
-
-    let app, auth, db, currentUser = null, isFirebaseReady = false;
+    const TRASH_PREFIX = '__trash__/';
+    let trashedFiles = [];
 
     let vaultConfig = {
       accessPasswordHash: '',
@@ -1268,6 +1356,7 @@
     let selectedDocImg = null;
     let isWorkingCopyEdit = false;
     let isInlineTextEditing = false;
+    let isInlineTextDirty = false;
     let activeTextFileContent = '';
     let collapsedFolders = new Set();
 
@@ -1294,10 +1383,7 @@
     let img2pdfFiles = [];
     let mergePdfItems = [];
 
-    const getConfigRef = () => doc(db, 'artifacts', appId, 'public', 'data', 'vault_config', 'settings');
-    const getFilesCol = () => collection(db, 'artifacts', appId, 'public', 'data', 'vault_files');
-    const getFileDoc = (id) => doc(db, 'artifacts', appId, 'public', 'data', 'vault_files', id);
-    const getLogsCol = () => collection(db, 'artifacts', appId, 'public', 'data', 'audit_logs');
+
 
     function getSampleFiles() {
       const now = Date.now();
@@ -1374,10 +1460,8 @@
       const loginBtn = document.getElementById('loginSubmitBtn');
       const loginBtnText = document.getElementById('loginBtnText');
 
-      const defaultAccessHash = await sha256('access123');
-      const defaultEditHash = await sha256('edit123');
-      vaultConfig.accessPasswordHash = defaultAccessHash;
-      vaultConfig.editPasswordHash = defaultEditHash;
+      vaultConfig.accessPasswordHash = await sha256('access123');
+      vaultConfig.editPasswordHash = await sha256('edit123');
 
       hydrateLocalLockout();
 
@@ -1391,90 +1475,10 @@
         return;
       }
 
-      if (!sandboxFirebaseConfig) {
-        allFiles = getSampleFiles();
-        updateConnectionBadge('Sandbox Preview', 'Local in-memory sandbox active', false);
-        loginBtnText.textContent = 'Enter Vault';
-        loginBtn.disabled = false;
-        return;
-      }
-
-      try {
-        app = initializeApp(sandboxFirebaseConfig);
-        auth = getAuth(app);
-        db = getFirestore(app);
-
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          const cred = await signInWithCustomToken(auth, __initial_auth_token);
-          currentUser = cred.user;
-        } else {
-          const cred = await signInAnonymously(auth);
-          currentUser = cred.user;
-        }
-
-        isFirebaseReady = true;
-        updateConnectionBadge('Sandbox Preview', 'Connected to Canvas Firestore Sandbox', true);
-
-        const cfgSnap = await getDoc(getConfigRef());
-        if (cfgSnap.exists()) {
-          const d = cfgSnap.data();
-          vaultConfig = {
-            dir1Name: d.dir1Name || 'My Files',
-            dir2Name: d.dir2Name || 'College Workspace',
-            idleMinutes: d.idleMinutes !== undefined ? d.idleMinutes : 10,
-            supabaseFunctionUrl: d.supabaseFunctionUrl || '',
-            accessPasswordHash: d.accessPasswordHash || defaultAccessHash,
-            editPasswordHash: d.editPasswordHash || defaultEditHash
-          };
-          if (vaultConfig.supabaseFunctionUrl && !activeSupabaseUrl) {
-            activeSupabaseUrl = vaultConfig.supabaseFunctionUrl;
-            updateConnectionBadge('Live Supabase Cloud', 'Connected to Supabase vault-api Edge Function', true);
-          }
-        } else {
-          await setDoc(getConfigRef(), vaultConfig);
-        }
-
-        onSnapshot(getConfigRef(), (snap) => {
-          if (snap.exists()) {
-            const d = snap.data();
-            if (d.accessPasswordHash) vaultConfig.accessPasswordHash = d.accessPasswordHash;
-            if (d.editPasswordHash) vaultConfig.editPasswordHash = d.editPasswordHash;
-            if (d.dir1Name) vaultConfig.dir1Name = d.dir1Name;
-            if (d.dir2Name) vaultConfig.dir2Name = d.dir2Name;
-            if (d.idleMinutes !== undefined) vaultConfig.idleMinutes = d.idleMinutes;
-            updateDirectoryLabels();
-          }
-        }, (err) => console.error('Config listener:', err));
-
-        onSnapshot(getFilesCol(), async (snap) => {
-          if (snap.empty && !isSupabaseMode()) {
-            for (const s of getSampleFiles()) {
-              const { id, ...rest } = s;
-              await addDoc(getFilesCol(), rest);
-            }
-            return;
-          }
-          allFiles = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-          allFiles.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-          renderFileList();
-          updateDirCountsAndStorage();
-        }, (err) => console.error('Files listener:', err));
-
-        onSnapshot(getLogsCol(), (snap) => {
-          allLogs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-          allLogs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-          if (!document.getElementById('adminModal').classList.contains('hidden')) renderAuditLogs();
-        }, (err) => console.error('Logs listener:', err));
-
-        loginBtnText.textContent = 'Enter Vault';
-        loginBtn.disabled = false;
-      } catch (err) {
-        console.error('Init error:', err);
-        allFiles = getSampleFiles();
-        updateConnectionBadge('Sandbox Preview', 'Local in-memory fallback active', false);
-        loginBtnText.textContent = 'Enter Vault';
-        loginBtn.disabled = false;
-      }
+      allFiles = getSampleFiles();
+      updateConnectionBadge('Local Preview', 'Offline local preview active', false);
+      loginBtnText.textContent = 'Enter Vault';
+      loginBtn.disabled = false;
     }
 
     function updateConnectionBadge(modeText, subText, ok) {
@@ -1495,11 +1499,7 @@
         device: getDeviceSummary(),
         timestamp: Date.now()
       };
-      if (isFirebaseReady && currentUser) {
-        try { await addDoc(getLogsCol(), entry); } catch (e) { console.error(e); }
-      } else {
-        allLogs.unshift({ id: 'local-' + Date.now(), ...entry });
-      }
+      allLogs.unshift({ id: 'local-' + Date.now(), ...entry });
     }
 
     // ==================== PERSISTENT BRUTE-FORCE LOCKOUT ====================
@@ -1573,7 +1573,8 @@
     async function syncServerLockout() {
       if (!isSupabaseMode()) return;
       try {
-        const st = await supabaseApi('lockout_status');
+        const nameHint = document.getElementById('loginName')?.value?.trim() || '';
+        const st = await supabaseApi('lockout_status', nameHint ? { name: nameHint } : {});
         if (st.locked && st.retryAfterSec > 0) {
           startLockoutCountdown(document.getElementById('loginError'), Date.now() + st.retryAfterSec * 1000, true);
         } else if (typeof st.failedCount === 'number' && st.failedCount > 0) {
@@ -1746,7 +1747,7 @@
     async function refreshSupabaseFiles() {
       const prevContent = new Map(allFiles.map(f => [f.id, f.content]));
       const res = await supabaseApi('list_files');
-      allFiles = (res.files || []).map(f => ({
+      const mapped = (res.files || []).map(f => ({
         id: f.id,
         directory: f.directory,
         name: f.name,
@@ -1757,8 +1758,18 @@
         updatedAt: f.updated_at ? new Date(f.updated_at).getTime() : Date.now(),
         updatedBy: f.updated_by || ''
       }));
+      trashedFiles = mapped.map(parseTrashEntry).filter(Boolean);
+      allFiles = mapped.filter(f => !String(f.name || '').startsWith(TRASH_PREFIX));
       renderFileList();
       updateDirCountsAndStorage();
+      updateTrashBadge();
+    }
+
+    function updateTrashBadge() {
+      const btn = document.getElementById('openTrashBtn');
+      const badge = document.getElementById('trashCountBadge');
+      if (btn) btn.classList.toggle('hidden', !isEditUnlocked);
+      if (badge) badge.textContent = String(trashedFiles.length);
     }
 
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
@@ -1878,6 +1889,7 @@
           if (bannerMsg) bannerMsg.innerHTML = `<i data-lucide="lock" class="w-3.5 h-3.5 text-amber-400"></i> Master file protected. Use as-is, or click <strong>Edit Copy</strong> and save into <strong>${escapeHtml(getMyFolderLabel())}/</strong>.`;
         }
       }
+      updateTrashBadge();
       lucide.createIcons();
       renderFileList();
     }
@@ -1941,6 +1953,7 @@
       isEditUnlocked = true;
       document.getElementById('unlockModal').classList.add('hidden');
       updateEditModeUI();
+      if (isSupabaseMode()) { try { await refreshSupabaseFiles(); } catch {} }
       await logAction('EDIT_UNLOCKED', 'Master Edit Mode');
       showToast('Master Edit Mode unlocked.', 'success');
     });
@@ -1963,7 +1976,7 @@
       document.getElementById('dir1Count').textContent = allFiles.filter(f => f.directory === 'dir1').length;
       document.getElementById('dir2Count').textContent = allFiles.filter(f => f.directory === 'dir2').length;
 
-      const totalBytes = allFiles.reduce((acc, f) => acc + (Number(f.size) || 0), 0);
+      const totalBytes = [...allFiles, ...trashedFiles].reduce((acc, f) => acc + (Number(f.size) || 0), 0);
       const maxBytes = isSupabaseMode() ? 1024 * 1024 * 1024 : 50 * 1024 * 1024;
       const pct = Math.min(100, Math.max(2, (totalBytes / maxBytes) * 100));
       document.getElementById('storageUsedText').textContent = `${formatBytes(totalBytes)} / ${isSupabaseMode() ? '1 GB' : '50 MB'}`;
@@ -2170,7 +2183,7 @@
       });
     }
 
-    // ==================== PERSISTENCE HELPERS ====================
+    // ==================== PERSISTENCE HELPERS (ATOMIC TWO-PHASE + SOFT TRASH) ====================
     async function persistNewDoc(fileObj) {
       if (isSupabaseMode()) {
         const res = await supabaseApi('save_doc', {
@@ -2183,10 +2196,6 @@
         if (created) created.content = fileObj.content;
         return { id: res.file.id, ...fileObj };
       }
-      if (isFirebaseReady && currentUser) {
-        const ref = await addDoc(getFilesCol(), fileObj);
-        return { id: ref.id, ...fileObj };
-      }
       const localObj = { id: 'local-' + Date.now(), ...fileObj };
       allFiles.unshift(localObj);
       renderFileList();
@@ -2194,28 +2203,31 @@
       return localObj;
     }
 
+    // Two-phase atomic upload for Master files: prepare_upload -> PUT binary -> commit_upload
     async function persistNewUpload(fileObj, rawBlob = null) {
       if (isSupabaseMode() && rawBlob) {
-        const res = await supabaseApi('create_upload', {
+        const prep = await supabaseApi('prepare_upload', {
           directory: fileObj.directory,
           name: fileObj.name,
           mimeType: fileObj.mimeType,
           sizeBytes: fileObj.size
         });
-        if (res.uploadUrl) {
-          const upRes = await fetch(res.uploadUrl, {
-            method: 'PUT',
-            headers: { 'Content-Type': fileObj.mimeType || 'application/octet-stream' },
-            body: rawBlob
-          });
-          if (!upRes.ok) throw new Error(`Storage upload failed (${upRes.status})`);
-        }
+        const upRes = await fetch(prep.uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': fileObj.mimeType || 'application/octet-stream' },
+          body: rawBlob
+        });
+        if (!upRes.ok) throw new Error(`Cloud storage upload failed (${upRes.status}). Original vault data unchanged.`);
+
+        const committed = await supabaseApi('commit_upload', {
+          directory: fileObj.directory,
+          name: fileObj.name,
+          mimeType: fileObj.mimeType,
+          sizeBytes: fileObj.size,
+          storagePath: prep.storagePath
+        });
         await refreshSupabaseFiles();
-        return { id: res.file.id, ...fileObj };
-      }
-      if (isFirebaseReady && currentUser) {
-        const ref = await addDoc(getFilesCol(), fileObj);
-        return { id: ref.id, ...fileObj };
+        return { id: committed.file.id, ...fileObj };
       }
       const localObj = { id: 'local-' + Date.now(), ...fileObj };
       allFiles.unshift(localObj);
@@ -2248,28 +2260,26 @@
         await refreshSupabaseFiles();
         return;
       }
-      if (isFirebaseReady && currentUser) {
-        await updateDoc(getFileDoc(id), updates);
-      } else {
-        const f = allFiles.find(x => x.id === id);
-        if (f) Object.assign(f, updates);
-        renderFileList();
-        updateDirCountsAndStorage();
-      }
+      const f = allFiles.find(x => x.id === id);
+      if (f) Object.assign(f, updates);
+      renderFileList();
+      updateDirCountsAndStorage();
     }
 
+    // Soft Trash by default (reversible via Trash & Recovery modal!)
     async function persistFileDelete(id) {
       if (isSupabaseMode()) {
-        await supabaseApi('delete_file', { id });
+        await supabaseApi('trash_file', { id });
         await refreshSupabaseFiles();
         return;
       }
-      if (isFirebaseReady && currentUser) {
-        await deleteDoc(getFileDoc(id));
-      } else {
-        allFiles = allFiles.filter(f => f.id !== id);
+      const idx = allFiles.findIndex(f => f.id === id);
+      if (idx >= 0) {
+        const [item] = allFiles.splice(idx, 1);
+        trashedFiles.unshift({ ...item, origDir: item.directory, origName: item.name, deletedAt: Date.now() });
         renderFileList();
         updateDirCountsAndStorage();
+        updateTrashBadge();
       }
     }
 
@@ -2284,18 +2294,34 @@
       return file.content || '';
     }
 
-    // MANDATORY LOGIN-NAME CLOUD FOLDER SAVE (Word Doc — server strictly enforces session.name)
+    // MANDATORY LOGIN-NAME CLOUD FOLDER SAVE (Word Doc — duplicate-safe & server-enforced)
     async function saveDocToUserFolder(title, htmlContent, existingId = null) {
       const folder = getMyFolderLabel();
       const { baseName } = splitFileFolder(title || 'Untitled Document');
       const cleanHtml = sanitizeHtml(htmlContent);
+
+      // Check if another doc with the same name already exists in THIS user's folder
+      const targetFull = `${folder}/${baseName}`;
+      const existingSame = allFiles.find(f =>
+        f.directory === activeDir &&
+        f.type === 'doc' &&
+        f.id !== existingId &&
+        f.name.toLowerCase() === targetFull.toLowerCase()
+      );
+      let conflictMode = 'overwrite';
+      if (existingSame) {
+        const choice = await askConflictResolution(targetFull);
+        if (choice === 'cancel') return null;
+        conflictMode = choice;
+      }
 
       if (isSupabaseMode()) {
         const res = await supabaseApi('save_user_doc', {
           id: existingId || undefined,
           directory: activeDir,
           name: baseName,
-          htmlContent: cleanHtml
+          htmlContent: cleanHtml,
+          conflictMode
         });
         await refreshSupabaseFiles();
         const saved = allFiles.find(f => f.id === res.file.id);
@@ -2319,29 +2345,54 @@
       return { id: created.id, folder, name: finalName };
     }
 
-    // MANDATORY LOGIN-NAME CLOUD FOLDER PUSH (ANY File — text/code OR binary up to 50 MB)
+    // TWO-PHASE ATOMIC PUSH TO MANDATORY LOGIN-NAME CLOUD FOLDER (zero data loss on dropped Wi-Fi!)
     async function pushFileToUserFolder(blobOrFile, rawName, mimeType = 'application/octet-stream', overwriteOwnId = null) {
       const folder = getMyFolderLabel();
       const { baseName } = splitFileFolder(rawName || blobOrFile.name || 'file');
+      const targetFull = `${folder}/${baseName}`;
+
+      let conflictMode = 'overwrite';
+      if (!overwriteOwnId) {
+        const existingSame = allFiles.find(f =>
+          f.directory === activeDir &&
+          f.type !== 'doc' &&
+          f.name.toLowerCase() === targetFull.toLowerCase()
+        );
+        if (existingSame) {
+          const choice = await askConflictResolution(targetFull);
+          if (choice === 'cancel') return null;
+          conflictMode = choice;
+        }
+      }
 
       if (isSupabaseMode()) {
-        const res = await supabaseApi('push_user_file', {
+        // Phase 1: Prepare signed upload URL (does NOT touch DB or delete old file!)
+        const prep = await supabaseApi('prepare_user_upload', {
+          directory: activeDir,
+          name: baseName,
+          mimeType: mimeType || blobOrFile.type || 'application/octet-stream',
+          sizeBytes: blobOrFile.size
+        });
+        // Phase 2: Upload binary directly to Supabase Storage
+        const upRes = await fetch(prep.uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': mimeType || blobOrFile.type || 'application/octet-stream' },
+          body: blobOrFile
+        });
+        if (!upRes.ok) throw new Error(`Cloud upload failed (${upRes.status}). Existing files were NOT modified.`);
+
+        // Phase 3: Commit DB record (and only THEN safely delete replaced old binary)
+        const committed = await supabaseApi('commit_user_upload', {
           directory: activeDir,
           name: baseName,
           mimeType: mimeType || blobOrFile.type || 'application/octet-stream',
           sizeBytes: blobOrFile.size,
-          overwriteOwnId: overwriteOwnId || undefined
+          storagePath: prep.storagePath,
+          overwriteOwnId: overwriteOwnId || undefined,
+          conflictMode
         });
-        if (res.uploadUrl) {
-          const upRes = await fetch(res.uploadUrl, {
-            method: 'PUT',
-            headers: { 'Content-Type': mimeType || blobOrFile.type || 'application/octet-stream' },
-            body: blobOrFile
-          });
-          if (!upRes.ok) throw new Error(`Cloud upload failed (${upRes.status})`);
-        }
         await refreshSupabaseFiles();
-        return { id: res.file.id, folder: res.folder || folder, name: res.file.name };
+        return { id: committed.file.id, folder: committed.folder || folder, name: committed.file.name };
       }
 
       const dataUrl = await blobToDataURL(blobOrFile);
@@ -2358,6 +2409,36 @@
         updatedBy: sessionUserName
       });
       return { id: created.id, folder, name: finalName };
+    }
+
+    // Smart unified save helper: Master Edit saves to active dir root; Viewer saves to mandatory <LoginName>/ folder!
+    async function saveGeneratedUploadSmart(blob, filename, mimeType) {
+      if (isEditUnlocked) {
+        const dataUri = isSupabaseMode() ? '' : await blobToDataURL(blob);
+        return await persistNewUpload({
+          name: filename,
+          directory: activeDir,
+          type: 'upload',
+          mimeType,
+          content: dataUri,
+          size: blob.size,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          updatedBy: sessionUserName
+        }, blob);
+      }
+      return await pushFileToUserFolder(blob, filename, mimeType);
+    }
+
+    async function saveGeneratedDocSmart(title, htmlContent) {
+      if (isEditUnlocked) {
+        await createNewDocument(title, htmlContent);
+        return;
+      }
+      const res = await saveDocToUserFolder(title, htmlContent, null);
+      if (!res) return;
+      showToast(`Saved Word Doc to cloud folder "${res.folder}/${splitFileFolder(res.name).baseName}"`, 'success');
+      await openFile(res.id);
     }
 
     async function fetchUploadBytes(file) {
@@ -2534,6 +2615,7 @@
         try {
           showToast(`Pushing "${f.name}" → ${folder}/...`, 'info');
           const res = await pushFileToUserFolder(f, f.name, f.type || 'application/octet-stream');
+          if (!res) continue;
           lastId = res.id;
           showToast(`Saved to cloud folder "${res.folder}/${splitFileFolder(res.name).baseName}"`, 'success');
         } catch (err) {
@@ -2570,11 +2652,13 @@
       document.getElementById('imgInspectorBar').classList.add('hidden');
     }
 
-    async function openFile(id, fallbackObj = null) {
+    async function openFile(id, fallbackObj = null, skipUnsavedCheck = false) {
+      if (!skipUnsavedCheck && id !== activeFileId && !confirmDiscardUnsaved('open another file')) return;
       let file = allFiles.find(f => f.id === id) || fallbackObj;
       if (!file) return;
       clearTimeout(autoSaveTimer);
       clearSelectedDocImg();
+      isInlineTextDirty = false;
       activeFileId = file.id;
       activeUploadSignedUrl = '';
       setDirty(false);
@@ -2677,7 +2761,6 @@
     });
 
     document.getElementById('uploadOcrToDocBtn').addEventListener('click', async () => {
-      if (!isEditUnlocked) { showToast('Unlock Edit Mode to create an OCR Word Doc.', 'warn'); promptUnlockEditMode(); return; }
       const file = allFiles.find(f => f.id === activeFileId);
       const imgEl = document.getElementById('previewedUploadImg');
       if (!file || !imgEl) return;
@@ -2688,8 +2771,9 @@
           dataUrl,
           "Extract ALL text, tables, headings, formulas, and structured data visible in this image verbatim. Format cleanly in Markdown. If it contains diagrams or visual details, briefly describe them in a section below."
         );
-        const html = `<h1>OCR: ${escapeHtml(file.name)}</h1><p><img src="${dataUrl}" alt="${escapeHtml(file.name)}" style="width:60%" /></p>${renderMarkdown(ocrMd)}`;
-        await createNewDocument(`OCR_${file.name.replace(/\.[^.]+$/, '')}`, html);
+        const baseClean = splitFileFolder(file.name).baseName.replace(/\.[^.]+$/, '');
+        const docHtml = `<h1>OCR: ${escapeHtml(baseClean)}</h1><p><img src="${dataUrl}" alt="${escapeHtml(baseClean)}" style="width:60%" /></p>${renderMarkdown(ocrMd)}`;
+        await saveGeneratedDocSmart(`OCR_${baseClean}`, docHtml);
       } catch (err) {
         showToast(`OCR failed: ${err.message}`, 'error');
       }
@@ -2720,7 +2804,7 @@
           document.getElementById('inlineEditorMeta').textContent = `${lines} lines · ${ta.value.length} chars`;
         };
         updateMeta();
-        ta.addEventListener('input', () => { activeTextFileContent = ta.value; updateMeta(); });
+        ta.addEventListener('input', () => { activeTextFileContent = ta.value; isInlineTextDirty = true; updateMeta(); });
         ta.addEventListener('keydown', (e) => {
           if (e.key === 'Tab') {
             e.preventDefault();
@@ -2749,8 +2833,10 @@
       try {
         showToast(`Pushing "${baseName}" → ${getMyFolderLabel()}/...`, 'info');
         const res = await pushFileToUserFolder(blob, baseName, file.mimeType || 'text/plain', overwriteId);
-        showToast(`Saved to cloud folder "${res.folder}/${baseName}"`, 'success');
-        await openFile(res.id);
+        if (!res) return;
+        isInlineTextDirty = false;
+        showToast(`Saved to cloud folder "${res.folder}/${splitFileFolder(res.name).baseName}"`, 'success');
+        await openFile(res.id, null, true);
       } catch (err) {
         showToast(`Cloud save failed: ${err.message}`, 'error');
       }
@@ -2771,8 +2857,9 @@
       try {
         showToast(`Pushing "${picked.name}" → ${getMyFolderLabel()}/...`, 'info');
         const res = await pushFileToUserFolder(picked, picked.name, picked.type || 'application/octet-stream', overwriteId);
-        showToast(`Pushed to cloud folder "${res.folder}/${picked.name}"`, 'success');
-        await openFile(res.id);
+        if (!res) return;
+        showToast(`Pushed to cloud folder "${res.folder}/${splitFileFolder(res.name).baseName}"`, 'success');
+        await openFile(res.id, null, true);
       } catch (err) {
         showToast(`Push failed: ${err.message}`, 'error');
       }
@@ -2849,10 +2936,11 @@
       try {
         setDirty(true, 'Pushing...');
         const res = await saveDocToUserFolder(title, content, file.id);
+        if (!res) { setDirty(true, 'Unsaved'); return; }
         setDirty(false);
         showToast(`Saved to cloud folder "${res.folder}/${splitFileFolder(res.name).baseName}"`, 'success');
         if (res.id !== activeFileId) {
-          await openFile(res.id);
+          await openFile(res.id, null, true);
         } else {
           renderFileList();
         }
@@ -2919,7 +3007,7 @@
         await logAction('DELETE', `${file.directory}/${file.name}`);
         pendingDeleteId = null;
         document.getElementById('deleteModal').classList.add('hidden');
-        showToast(`Deleted "${file.name}"`, 'info');
+        showToast(`Moved "${splitFileFolder(file.name).baseName}" to Trash.`, 'info');
       } catch (err) {
         showToast(`Delete failed: ${err.message}`, 'error');
       }
@@ -3009,7 +3097,10 @@
 
     document.getElementById('imgOcrInsertBtn').addEventListener('click', async () => {
       if (!selectedDocImg) return;
-      if (!isEditUnlocked) { showToast('Unlock Edit Mode to insert OCR text.', 'warn'); promptUnlockEditMode(); return; }
+      if (!isEditUnlocked && !isWorkingCopyEdit) {
+        isWorkingCopyEdit = true;
+        updateEditModeUI();
+      }
       try {
         showToast('Running Vision AI OCR on selected image...', 'info');
         const dataUrl = await imageSrcToDataUrl(selectedDocImg.src);
@@ -3431,11 +3522,7 @@
 
         if (format === 'pdf' || format === 'save_pdf_vault') {
           if (!window.html2pdf) { showToast('PDF exporter unavailable offline.', 'error'); return; }
-          if (format === 'save_pdf_vault' && !isEditUnlocked) {
-            showToast('Unlock Edit Mode to save PDF copy to Vault.', 'warn');
-            promptUnlockEditMode();
-            return;
-          }
+
           try {
             showToast('Generating A4 PDF...', 'info');
             const clone = buildPrintableClone(htmlContent);
@@ -3446,20 +3533,10 @@
               showToast(`Exported "${title}.pdf"`, 'success');
             } else {
               const pdfBlob = await window.html2pdf().set(opt).from(clone).outputPdf('blob');
-              const dataUri = await blobToDataURL(pdfBlob);
-              await persistNewUpload({
-                name: `${title}.pdf`,
-                directory: activeDir,
-                type: 'upload',
-                mimeType: 'application/pdf',
-                content: dataUri,
-                size: pdfBlob.size,
-                createdAt: Date.now(),
-                updatedAt: Date.now(),
-                updatedBy: sessionUserName
-              }, pdfBlob);
+              const saved = await saveGeneratedUploadSmart(pdfBlob, `${title}.pdf`, 'application/pdf');
+              if (!saved) return;
               await logAction('EXPORT_PDF', `Saved to Vault: ${title}.pdf`);
-              showToast(`Saved "${title}.pdf" to Vault.`, 'success');
+              showToast(isEditUnlocked ? `Saved "${title}.pdf" to Vault.` : `Saved "${title}.pdf" → ${getMyFolderLabel()}/`, 'success');
             }
           } catch (err) {
             console.error(err);
@@ -3595,29 +3672,20 @@
     });
 
     document.getElementById('saveWord2PdfVaultBtn').addEventListener('click', async () => {
-      if (!isEditUnlocked) { showToast('Unlock Edit Mode to save PDF to Vault.', 'warn'); promptUnlockEditMode(); return; }
       const statusEl = document.getElementById('word2pdfStatus');
       try {
         if (!window.html2pdf) throw new Error('html2pdf unavailable offline.');
-        statusEl.textContent = 'Converting & uploading PDF to Vault...';
+        statusEl.textContent = 'Converting & uploading PDF to cloud...';
         const { title, html } = await resolveWord2PdfSource();
+        const cleanTitle = splitFileFolder(title).baseName;
         const clone = buildPrintableClone(html);
-        const opt = { margin: 12, filename: `${title}.pdf`, html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } };
+        const opt = { margin: 12, filename: `${cleanTitle}.pdf`, html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } };
         const pdfBlob = await window.html2pdf().set(opt).from(clone).outputPdf('blob');
-        const dataUri = await blobToDataURL(pdfBlob);
-        await persistNewUpload({
-          name: `${title}.pdf`,
-          directory: activeDir,
-          type: 'upload',
-          mimeType: 'application/pdf',
-          content: dataUri,
-          size: pdfBlob.size,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-          updatedBy: sessionUserName
-        }, pdfBlob);
-        statusEl.textContent = `Saved "${title}.pdf" to your active Vault directory.`;
-        showToast(`Saved "${title}.pdf" to Vault.`, 'success');
+        const saved = await saveGeneratedUploadSmart(pdfBlob, `${cleanTitle}.pdf`, 'application/pdf');
+        if (!saved) { statusEl.textContent = 'Save cancelled.'; return; }
+        const dest = isEditUnlocked ? 'active Vault directory' : `${getMyFolderLabel()}/`;
+        statusEl.textContent = `Saved "${cleanTitle}.pdf" to ${dest}.`;
+        showToast(`Saved "${cleanTitle}.pdf" → ${dest}`, 'success');
       } catch (err) {
         statusEl.textContent = err.message;
         showToast(err.message, 'error');
@@ -3709,9 +3777,8 @@
     });
 
     document.getElementById('saveExtractedToVaultBtn').addEventListener('click', async () => {
-      if (!isEditUnlocked) { showToast('Unlock Edit Mode to open in Word Editor.', 'warn'); promptUnlockEditMode(); return; }
       document.getElementById('pdfToolsModal').classList.add('hidden');
-      await createNewDocument(extractedPdfTitle, extractedPdfHtml || `<p>${escapeHtml(extractedPdfText)}</p>`);
+      await saveGeneratedDocSmart(splitFileFolder(extractedPdfTitle).baseName, extractedPdfHtml || `<p>${escapeHtml(extractedPdfText)}</p>`);
     });
 
     document.getElementById('dlExtractedDocxBtn').addEventListener('click', async () => {
@@ -3786,15 +3853,14 @@
     });
 
     document.getElementById('saveImg2PdfVaultBtn').addEventListener('click', async () => {
-      if (!isEditUnlocked) { showToast('Unlock Edit Mode to save to Vault.', 'warn'); promptUnlockEditMode(); return; }
       try {
         const bytes = await buildImagesPdfBytes();
         const name = (document.getElementById('img2pdfName').value.trim() || 'Notes.pdf').replace(/(\.pdf)?$/i, '.pdf');
         const blob = new Blob([bytes], { type: 'application/pdf' });
-        const dataUri = await blobToDataURL(blob);
-        await persistNewUpload({ name, directory: activeDir, type: 'upload', mimeType: 'application/pdf', content: dataUri, size: bytes.length, createdAt: Date.now(), updatedAt: Date.now(), updatedBy: sessionUserName }, blob);
+        const saved = await saveGeneratedUploadSmart(blob, name, 'application/pdf');
+        if (!saved) return;
         await logAction('EXPORT_PDF', `Saved Images PDF: ${name}`);
-        showToast(`Saved "${name}" to Vault.`, 'success');
+        showToast(isEditUnlocked ? `Saved "${name}" to Vault.` : `Saved "${name}" → ${getMyFolderLabel()}/`, 'success');
       } catch (err) { showToast(err.message, 'error'); }
     });
 
@@ -3865,15 +3931,14 @@
     });
 
     document.getElementById('saveMergePdfVaultBtn').addEventListener('click', async () => {
-      if (!isEditUnlocked) { showToast('Unlock Edit Mode to save to Vault.', 'warn'); promptUnlockEditMode(); return; }
       try {
         const bytes = await buildMergedPdfBytes();
         const name = (document.getElementById('mergePdfName').value.trim() || 'Merged.pdf').replace(/(\.pdf)?$/i, '.pdf');
         const blob = new Blob([bytes], { type: 'application/pdf' });
-        const dataUri = await blobToDataURL(blob);
-        await persistNewUpload({ name, directory: activeDir, type: 'upload', mimeType: 'application/pdf', content: dataUri, size: bytes.length, createdAt: Date.now(), updatedAt: Date.now(), updatedBy: sessionUserName }, blob);
+        const saved = await saveGeneratedUploadSmart(blob, name, 'application/pdf');
+        if (!saved) return;
         await logAction('EXPORT_PDF', `Saved Merged PDF: ${name}`);
-        showToast(`Saved "${name}" to Vault.`, 'success');
+        showToast(isEditUnlocked ? `Saved "${name}" to Vault.` : `Saved "${name}" → ${getMyFolderLabel()}/`, 'success');
       } catch (err) { showToast(err.message, 'error'); }
     });
 
@@ -4377,9 +4442,7 @@
         updateConnectionBadge('Sandbox Preview', 'Running in Sandbox Preview Mode', true);
       }
 
-      if (isFirebaseReady && currentUser) {
-        await setDoc(getConfigRef(), vaultConfig);
-      }
+
 
       updateDirectoryLabels();
       updateDirCountsAndStorage();
@@ -4388,6 +4451,96 @@
       document.getElementById('setAccessPw').value = '';
       document.getElementById('setEditPw').value = '';
       showToast('Settings saved securely.', 'success');
+    });
+
+    // ==================== TRASH & RECOVERY (OWNER ONLY) ====================
+    function renderTrashList() {
+      const container = document.getElementById('trashListContainer');
+      if (trashedFiles.length === 0) {
+        container.innerHTML = `<div class="text-center py-10 text-zinc-500">Trash is empty. Deleted files appear here so you can restore them anytime.</div>`;
+        return;
+      }
+      container.innerHTML = trashedFiles.map(t => {
+        const dirLabel = t.origDir === 'dir1' ? vaultConfig.dir1Name : vaultConfig.dir2Name;
+        return `
+          <div class="p-3 rounded-xl bg-black border border-oled-border flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-medium text-white truncate">${escapeHtml(t.origName)}</div>
+              <div class="text-[10px] text-zinc-500">${escapeHtml(dirLabel)} · ${t.type === 'doc' ? 'Word Doc' : formatBytes(t.size || 0)} · Trashed ${formatIST(t.deletedAt)}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button data-restore="${t.id}" class="trash-restore-btn px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/35 font-medium transition">Restore</button>
+              <button data-purge="${t.id}" class="trash-purge-btn px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 border border-rose-500/35 font-medium transition">Delete Forever</button>
+            </div>
+          </div>`;
+      }).join('');
+
+      container.querySelectorAll('.trash-restore-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try {
+            if (isSupabaseMode()) {
+              await supabaseApi('restore_file', { id: btn.dataset.restore });
+              await refreshSupabaseFiles();
+            } else {
+              const idx = trashedFiles.findIndex(x => x.id === btn.dataset.restore);
+              if (idx >= 0) {
+                const [item] = trashedFiles.splice(idx, 1);
+                allFiles.unshift({ ...item, directory: item.origDir, name: item.origName });
+                renderFileList(); updateDirCountsAndStorage(); updateTrashBadge();
+              }
+            }
+            renderTrashList();
+            showToast('File restored from Trash.', 'success');
+          } catch (err) {
+            showToast(`Restore failed: ${err.message}`, 'error');
+          }
+        });
+      });
+
+      container.querySelectorAll('.trash-purge-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!window.confirm('Permanently delete this file? This cannot be undone.')) return;
+          try {
+            if (isSupabaseMode()) {
+              await supabaseApi('purge_file', { id: btn.dataset.purge });
+              await refreshSupabaseFiles();
+            } else {
+              trashedFiles = trashedFiles.filter(x => x.id !== btn.dataset.purge);
+              updateDirCountsAndStorage(); updateTrashBadge();
+            }
+            renderTrashList();
+            showToast('Permanently deleted.', 'info');
+          } catch (err) {
+            showToast(`Delete failed: ${err.message}`, 'error');
+          }
+        });
+      });
+    }
+
+    document.getElementById('openTrashBtn').addEventListener('click', async () => {
+      if (!isEditUnlocked) return;
+      if (isSupabaseMode()) { try { await refreshSupabaseFiles(); } catch {} }
+      renderTrashList();
+      document.getElementById('trashModal').classList.remove('hidden');
+      lucide.createIcons();
+    });
+
+    document.getElementById('emptyTrashBtn').addEventListener('click', async () => {
+      if (!isEditUnlocked || trashedFiles.length === 0) return;
+      if (!window.confirm(`Permanently delete all ${trashedFiles.length} item(s) in Trash? This cannot be undone.`)) return;
+      try {
+        if (isSupabaseMode()) {
+          await supabaseApi('purge_file', { emptyAll: true });
+          await refreshSupabaseFiles();
+        } else {
+          trashedFiles = [];
+          updateDirCountsAndStorage(); updateTrashBadge();
+        }
+        renderTrashList();
+        showToast('Trash emptied.', 'info');
+      } catch (err) {
+        showToast(`Empty trash failed: ${err.message}`, 'error');
+      }
     });
 
     // ==================== MODALS & MOBILE SIDEBAR ====================
