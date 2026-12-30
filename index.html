@@ -207,10 +207,15 @@
       font-size: 10px; padding: 2px 6px; border-radius: 6px; cursor: pointer;
     }
     .ai-code-copy:hover { background: #8b5cf6; color: #fff; border-color: #8b5cf6; }
-    #fileListContainer.drop-active {
+    #fileListContainer.drop-active, #explorerContent.drop-active {
       outline: 2px dashed #8b5cf6;
-      outline-offset: -4px;
+      outline-offset: -6px;
       background: rgba(139, 92, 246, 0.08);
+    }
+    .exp-folder-drop-target {
+      border-color: #8b5cf6 !important;
+      background: rgba(139, 92, 246, 0.22) !important;
+      box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.45);
     }
   </style>
 </head>
@@ -296,6 +301,12 @@
       </div>
 
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="openExplorerBtn"
+          class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-oled-card hover:bg-oled-hover text-zinc-200 border border-oled-border transition flex items-center gap-1.5" title="Open File Explorer">
+          <i data-lucide="folder-tree" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span class="hidden md:inline">Explorer</span>
+        </button>
+
         <button id="openPdfToolsBtn"
           class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-oled-card hover:bg-oled-hover text-zinc-200 border border-oled-border transition flex items-center gap-1.5" title="Word & PDF Converter Toolbox">
           <i data-lucide="file-cog" class="w-3.5 h-3.5 text-violet-400"></i>
@@ -358,17 +369,21 @@
             <span>Target folder:</span>
             <span id="activeDirTargetBadge" class="font-medium text-violet-300 truncate max-w-[165px]">My Files</span>
           </div>
-          <div class="grid grid-cols-3 gap-1.5">
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="sidebarNewFolderBtn" class="py-2 px-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 text-[11px] font-medium transition flex items-center justify-center gap-1" title="Create New Folder inside current path">
+              <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i> New Folder
+            </button>
             <button id="newDocBtn" class="py-2 px-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-medium transition flex items-center justify-center gap-1 shadow-sm shadow-violet-600/20" title="Create New Word Document">
               <i data-lucide="file-plus-2" class="w-3.5 h-3.5"></i> New Doc
             </button>
             <button id="importDocxBtn" class="py-2 px-2 rounded-xl bg-oled-card hover:bg-oled-hover text-zinc-200 border border-oled-border text-[11px] font-medium transition flex items-center justify-center gap-1" title="Import .docx into Editable Word Doc">
               <i data-lucide="file-up" class="w-3.5 h-3.5 text-violet-400"></i> .docx
             </button>
-            <button id="uploadFileBtn" class="py-2 px-2 rounded-xl bg-oled-card hover:bg-oled-hover text-zinc-200 border border-oled-border text-[11px] font-medium transition flex items-center justify-center gap-1" title="Upload One or Multiple Files">
+            <button id="uploadFileBtn" class="py-2 px-2 rounded-xl bg-oled-card hover:bg-oled-hover text-zinc-200 border border-oled-border text-[11px] font-medium transition flex items-center justify-center gap-1" title="Upload Files into Current Folder">
               <i data-lucide="upload" class="w-3.5 h-3.5"></i> Upload
             </button>
             <input type="file" id="hiddenFileInput" multiple class="hidden" />
+            <input type="file" id="hiddenFolderUploadInput" webkitdirectory directory multiple class="hidden" />
             <input type="file" id="hiddenDocxInput" accept=".docx" class="hidden" />
             <input type="file" id="hiddenUserPushInput" multiple class="hidden" />
           </div>
@@ -412,23 +427,83 @@
       <!-- CENTER PANEL -->
       <main class="flex-1 flex flex-col min-w-0 bg-black overflow-hidden">
 
-        <!-- Empty State -->
-        <div id="emptyState" class="flex-1 flex flex-col items-center justify-center p-6 text-center">
-          <div class="w-16 h-16 rounded-2xl bg-oled-panel border border-oled-border flex items-center justify-center mb-4 shadow-lg shadow-violet-600/10">
-            <i data-lucide="folder-open" class="w-8 h-8 text-violet-400"></i>
+        <!-- WINDOWS-EXPLORER-STYLE FILE & FOLDER MANAGER -->
+        <div id="emptyState" class="flex-1 flex flex-col min-h-0 bg-black">
+          <!-- Explorer Top Navigation & Address Breadcrumb Bar -->
+          <div class="px-4 py-2.5 bg-oled-panel border-b border-oled-border flex flex-wrap items-center gap-2 shrink-0">
+            <div class="flex items-center gap-1 shrink-0">
+              <button id="expBackBtn" class="p-1.5 rounded-lg bg-oled-card hover:bg-oled-hover border border-oled-border text-zinc-300 disabled:opacity-35 transition" title="Back">
+                <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+              </button>
+              <button id="expUpBtn" class="p-1.5 rounded-lg bg-oled-card hover:bg-oled-hover border border-oled-border text-zinc-300 disabled:opacity-35 transition" title="Up One Folder Level">
+                <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+
+            <!-- Address / Breadcrumb Bar -->
+            <div id="explorerBreadcrumbs" class="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl bg-black border border-oled-border flex items-center gap-1 text-xs overflow-x-auto whitespace-nowrap"></div>
+
+            <!-- View Mode & Sort Controls -->
+            <div class="flex items-center gap-1.5 shrink-0">
+              <select id="expSortSelect" class="px-2.5 py-1.5 rounded-lg bg-oled-card border border-oled-border text-[11px] text-zinc-200 focus:outline-none">
+                <option value="name">Sort: Name (A–Z)</option>
+                <option value="newest">Sort: Newest</option>
+                <option value="size">Sort: Largest</option>
+                <option value="type">Sort: Type</option>
+              </select>
+              <div class="flex items-center p-0.5 rounded-lg bg-black border border-oled-border">
+                <button id="expViewGridBtn" class="p-1.5 rounded-md bg-violet-600/30 text-violet-200 transition" title="Icons Grid View">
+                  <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+                </button>
+                <button id="expViewDetailsBtn" class="p-1.5 rounded-md text-zinc-400 hover:text-white transition" title="Details List View">
+                  <i data-lucide="list" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
           </div>
-          <h2 class="text-lg font-semibold text-white mb-1">Select a file or open Word / PDF Tools</h2>
-          <p class="text-sm text-zinc-400 max-w-md mb-5">Browse both directories in Viewer Mode, or unlock Edit Mode to edit Word docs with pasted images, run Vision AI image verification & OCR, and convert Word ↔ PDF.</p>
-          <div class="flex flex-wrap items-center justify-center gap-2">
-            <button id="emptyNewDocBtn" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-medium transition flex items-center gap-1.5">
-              <i data-lucide="file-plus-2" class="w-4 h-4"></i> New Word Doc
-            </button>
-            <button id="emptyImportDocxBtn" class="px-4 py-2 rounded-xl bg-oled-card hover:bg-oled-hover text-zinc-200 border border-oled-border text-xs font-medium transition flex items-center gap-1.5">
-              <i data-lucide="file-up" class="w-4 h-4 text-violet-400"></i> Import .docx
-            </button>
-            <button id="emptyPdfToolsBtn" class="px-4 py-2 rounded-xl bg-oled-card hover:bg-oled-hover text-zinc-200 border border-oled-border text-xs font-medium transition flex items-center gap-1.5">
-              <i data-lucide="file-cog" class="w-4 h-4 text-violet-400"></i> Word / PDF Tools
-            </button>
+
+          <!-- Explorer Command Bar (New Folder, Upload Files, Upload Folder, New Doc, Search) -->
+          <div class="px-4 py-2 bg-oled-panel/70 border-b border-oled-border flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="expNewFolderBtn" class="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 font-medium transition flex items-center gap-1.5">
+                <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i> New Folder
+              </button>
+              <button id="expUploadFilesBtn" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-medium transition flex items-center gap-1.5">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i> Upload Files
+              </button>
+              <button id="expUploadFolderBtn" class="px-3 py-1.5 rounded-xl bg-oled-card hover:bg-oled-hover text-zinc-200 border border-oled-border font-medium transition flex items-center gap-1.5" title="Upload an entire folder from your PC keeping its subfolder structure">
+                <i data-lucide="folder-up" class="w-3.5 h-3.5 text-amber-400"></i> Upload PC Folder
+              </button>
+              <button id="emptyNewDocBtn" class="px-3 py-1.5 rounded-xl bg-oled-card hover:bg-oled-hover text-zinc-200 border border-oled-border font-medium transition flex items-center gap-1.5">
+                <i data-lucide="file-plus-2" class="w-3.5 h-3.5 text-violet-400"></i> New Doc
+              </button>
+              <button id="emptyImportDocxBtn" class="px-3 py-1.5 rounded-xl bg-oled-card hover:bg-oled-hover text-zinc-200 border border-oled-border font-medium transition flex items-center gap-1.5">
+                <i data-lucide="file-up" class="w-3.5 h-3.5 text-violet-400"></i> .docx
+              </button>
+              <button id="emptyPdfToolsBtn" class="px-3 py-1.5 rounded-xl bg-oled-card hover:bg-oled-hover text-zinc-200 border border-oled-border font-medium transition flex items-center gap-1.5">
+                <i data-lucide="file-cog" class="w-3.5 h-3.5 text-violet-400"></i> PDF Tools
+              </button>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="relative">
+                <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-2"></i>
+                <input id="expSearchInput" type="text" placeholder="Filter this folder..."
+                  class="pl-8 pr-3 py-1.5 rounded-xl bg-black border border-oled-border text-xs text-zinc-200 placeholder-zinc-600 w-44 sm:w-52 focus:outline-none focus:border-violet-500" />
+              </div>
+              <label class="hidden sm:flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer" title="Search across all subfolders inside this drive">
+                <input type="checkbox" id="expSearchDeepToggle" class="accent-violet-500 w-3.5 h-3.5 cursor-pointer" />
+                <span>Subfolders</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Explorer Main Canvas (Grid or Details View + Drop Zone) -->
+          <div id="explorerContent" class="flex-1 overflow-y-auto p-4 sm:p-5 select-text"></div>
+
+          <!-- Explorer Status Bar -->
+          <div class="px-4 py-1.5 bg-oled-panel border-t border-oled-border flex items-center justify-between text-[11px] text-zinc-400 shrink-0">
+            <span id="expStatusLeft">0 items</span>
+            <span id="expStatusRight" class="text-zinc-500">Tip: Drag &amp; drop files here to upload into this folder, or drag files onto a folder to move.</span>
           </div>
         </div>
 
@@ -437,6 +512,9 @@
           <!-- Doc Header -->
           <div class="px-4 py-2.5 bg-oled-panel border-b border-oled-border flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div class="flex items-center gap-2 min-w-0 flex-1">
+              <button id="docBackExplorerBtn" class="shrink-0 px-2 py-1 rounded-lg bg-oled-card hover:bg-oled-hover border border-oled-border text-zinc-300 hover:text-white text-xs flex items-center gap-1 transition" title="Back to File Explorer">
+                <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> <span class="hidden sm:inline">Explorer</span>
+              </button>
               <span id="docDirBadge" class="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-md bg-violet-500/15 text-violet-300 border border-violet-500/30">My Files</span>
               <input id="docTitleInput" type="text" readonly
                 class="bg-transparent text-sm sm:text-base font-semibold text-white focus:outline-none focus:bg-black focus:px-2 py-0.5 rounded-lg w-full max-w-md truncate" />
@@ -632,6 +710,9 @@
         <div id="uploadPreviewer" class="hidden flex-1 flex flex-col min-h-0">
           <div class="px-4 py-3 bg-oled-panel border-b border-oled-border flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div class="flex items-center gap-2.5 min-w-0">
+              <button id="uploadBackExplorerBtn" class="shrink-0 px-2 py-1 rounded-lg bg-oled-card hover:bg-oled-hover border border-oled-border text-zinc-300 hover:text-white text-xs flex items-center gap-1 transition" title="Back to File Explorer">
+                <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> <span class="hidden sm:inline">Explorer</span>
+              </button>
               <span id="uploadDirBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-violet-500/15 text-violet-300 border border-violet-500/30">My Files</span>
               <h3 id="uploadFileName" class="text-sm font-semibold text-white truncate"></h3>
               <span id="uploadFileMeta" class="text-xs text-zinc-400 hidden sm:inline"></span>
@@ -935,7 +1016,9 @@
             <option value="UPLOAD_FILE">UPLOAD_FILE</option>
             <option value="USER_SAVE_DOC">USER_SAVE_DOC</option>
             <option value="USER_PUSH_FILE">USER_PUSH_FILE</option>
+            <option value="CREATE_FOLDER">CREATE_FOLDER</option>
             <option value="RENAME">RENAME</option>
+            <option value="RENAME_FOLDER">RENAME_FOLDER</option>
             <option value="MOVE">MOVE</option>
             <option value="TRASH">TRASH</option>
             <option value="RESTORE">RESTORE</option>
@@ -1047,6 +1130,62 @@
         <div class="flex justify-end gap-2 pt-1">
           <button type="button" class="close-modal px-3 py-1.5 rounded-lg text-zinc-300 hover:bg-oled-hover">Cancel</button>
           <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-medium">Rename</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Create New Folder Modal -->
+  <div id="newFolderModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+    <div class="w-full max-w-sm bg-oled-panel border border-oled-border rounded-2xl p-5 shadow-2xl">
+      <h3 class="text-sm font-semibold text-white mb-1 flex items-center gap-2"><i data-lucide="folder-plus" class="w-4 h-4 text-amber-400"></i> Create New Folder</h3>
+      <p id="newFolderLocationHint" class="text-[11px] text-zinc-400 mb-3">Inside: My Files /</p>
+      <form id="newFolderForm" class="space-y-3 text-xs">
+        <input id="newFolderNameInput" type="text" required placeholder="e.g. Semester 6 or DBMS/Unit 1"
+          class="w-full px-3 py-2 rounded-xl bg-black border border-oled-border text-white focus:outline-none focus:border-violet-500" />
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" class="close-modal px-3 py-1.5 rounded-lg text-zinc-300 hover:bg-oled-hover">Cancel</button>
+          <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-medium">Create Folder</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Rename Folder Modal -->
+  <div id="renameFolderModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+    <div class="w-full max-w-sm bg-oled-panel border border-oled-border rounded-2xl p-5 shadow-2xl">
+      <h3 class="text-sm font-semibold text-white mb-1 flex items-center gap-2"><i data-lucide="folder-pen" class="w-4 h-4 text-amber-400"></i> Rename Folder</h3>
+      <p id="renameFolderOldHint" class="text-[11px] text-zinc-400 mb-3"></p>
+      <form id="renameFolderForm" class="space-y-3 text-xs">
+        <input id="renameFolderInput" type="text" required class="w-full px-3 py-2 rounded-xl bg-black border border-oled-border text-white focus:outline-none focus:border-violet-500" />
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" class="close-modal px-3 py-1.5 rounded-lg text-zinc-300 hover:bg-oled-hover">Cancel</button>
+          <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-medium">Rename Folder</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Move File / Folder Modal -->
+  <div id="moveItemModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+    <div class="w-full max-w-sm bg-oled-panel border border-oled-border rounded-2xl p-5 shadow-2xl">
+      <h3 class="text-sm font-semibold text-white mb-1 flex items-center gap-2"><i data-lucide="folder-input" class="w-4 h-4 text-emerald-400"></i> Move Item</h3>
+      <p id="moveItemTargetLabel" class="text-[11px] text-zinc-400 mb-3"></p>
+      <form id="moveItemForm" class="space-y-3 text-xs">
+        <div>
+          <label class="block text-zinc-300 mb-1 font-medium">Destination Drive</label>
+          <select id="moveTargetDirSelect" class="w-full px-3 py-2 rounded-xl bg-black border border-oled-border text-white focus:outline-none focus:border-violet-500">
+            <option value="dir1">My Files</option>
+            <option value="dir2">College Workspace</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-zinc-300 mb-1 font-medium">Destination Folder</label>
+          <select id="moveTargetFolderSelect" class="w-full px-3 py-2 rounded-xl bg-black border border-oled-border text-white focus:outline-none focus:border-violet-500"></select>
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" class="close-modal px-3 py-1.5 rounded-lg text-zinc-300 hover:bg-oled-hover">Cancel</button>
+          <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium">Move Here</button>
         </div>
       </form>
     </div>
@@ -1242,11 +1381,43 @@
       return cleaned || 'My Folder';
     }
 
+    const FOLDER_MARKER_FILE = '.folder';
+    const FOLDER_MARKER_MIME = 'application/x-vault-folder';
+
+    function isFolderMarker(file) {
+      if (!file) return false;
+      return file.mimeType === FOLDER_MARKER_MIME || String(file.name || '').endsWith('/' + FOLDER_MARKER_FILE) || file.name === FOLDER_MARKER_FILE;
+    }
+
+    function sanitizePathJS(raw) {
+      return String(raw || '')
+        .replace(/\\/g, '/')
+        .split('/')
+        .map(s => s.trim())
+        .filter(s => s && s !== '.' && s !== '..' && s !== '__trash__')
+        .join('/');
+    }
+
+    // Properly supports arbitrary nested paths: "Sem 6/DBMS/Unit1.pdf" -> { folder: "Sem 6/DBMS", baseName: "Unit1.pdf" }
     function splitFileFolder(fullName) {
-      const s = String(fullName || '');
-      const idx = s.indexOf('/');
+      const s = String(fullName || '').replace(/^\/+|\/+$/g, '');
+      const idx = s.lastIndexOf('/');
       if (idx <= 0) return { folder: '', baseName: s };
       return { folder: s.slice(0, idx), baseName: s.slice(idx + 1) || s };
+    }
+
+    function getRootSegment(fullName) {
+      const s = String(fullName || '').replace(/^\/+/, '');
+      const idx = s.indexOf('/');
+      return idx <= 0 ? '' : s.slice(0, idx);
+    }
+
+    function joinPath(folder, name) {
+      const f = sanitizePathJS(folder);
+      const n = sanitizePathJS(name);
+      if (!f) return n;
+      if (!n) return f;
+      return `${f}/${n}`;
     }
 
     function isEditableTextFile(file) {
@@ -1359,6 +1530,12 @@
     let isInlineTextDirty = false;
     let activeTextFileContent = '';
     let collapsedFolders = new Set();
+    let currentFolderPath = ''; // Current nested path inside activeDir (e.g. "Sem 6/DBMS" or "")
+    let explorerHistory = [];   // Stack of { dir, path } for Windows Explorer Back button
+    let explorerViewMode = 'grid'; // 'grid' | 'details'
+    let explorerSortBy = 'name';   // 'name' | 'newest' | 'size' | 'type'
+    let pendingRenameFolder = null; // { directory, oldPath }
+    let pendingMoveTarget = null;   // { itemType: 'file'|'folder', id?, sourceDirectory, sourcePath?, displayName }
 
     // Brute-force lockout (5 fails -> 60s)
     let failedAttempts = 0;
@@ -1702,6 +1879,9 @@
       selectedDocImg = null;
       isWorkingCopyEdit = false;
       isInlineTextEditing = false;
+      isInlineTextDirty = false;
+      currentFolderPath = '';
+      explorerHistory = [];
       activeTextFileContent = '';
       isDirty = false;
       aiMessages = [];
@@ -1829,9 +2009,12 @@
       document.getElementById('loginGate').classList.add('hidden');
       document.getElementById('appShell').classList.remove('hidden');
 
+      currentFolderPath = '';
+      explorerHistory = [];
       updateDirectoryLabels();
       updateEditModeUI();
       renderFileList();
+      renderExplorer();
       updateDirCountsAndStorage();
       renderAiMessages();
       resetIdleTimer();
@@ -1958,23 +2141,96 @@
       showToast('Master Edit Mode unlocked.', 'success');
     });
 
-    // ==================== DIRECTORIES, STORAGE METER & FILE LIST ====================
+    // ==================== WINDOWS EXPLORER ENGINE (TREE + GRID/DETAILS + FOLDER CRUD) ====================
+    function getDriveLabel(dir) {
+      return dir === 'dir2' ? vaultConfig.dir2Name : vaultConfig.dir1Name;
+    }
+
+    function getRealFilesInDir(dir) {
+      return allFiles.filter(f => f.directory === dir && !isFolderMarker(f));
+    }
+
+    // Derive EVERY folder path in a drive (both from .folder markers AND from nested file paths)
+    function getAllFolderPaths(dir) {
+      const set = new Set();
+      for (const f of allFiles) {
+        if (f.directory !== dir) continue;
+        const { folder } = splitFileFolder(f.name);
+        if (!folder) continue;
+        const parts = folder.split('/');
+        let acc = '';
+        for (const p of parts) {
+          acc = acc ? `${acc}/${p}` : p;
+          set.add(acc);
+        }
+      }
+      return Array.from(set).sort((a, b) => a.localeCompare(b));
+    }
+
+    function countItemsInFolder(dir, folderPath) {
+      const prefix = `${folderPath}/`;
+      return allFiles.filter(f => f.directory === dir && !isFolderMarker(f) && String(f.name || '').startsWith(prefix)).length;
+    }
+
+    function showExplorerView(skipGuard = false) {
+      if (!skipGuard && !confirmDiscardUnsaved('return to File Explorer')) return false;
+      clearTimeout(autoSaveTimer);
+      clearSelectedDocImg();
+      isInlineTextDirty = false;
+      setDirty(false);
+      activeFileId = null;
+      document.getElementById('docWorkspace').classList.add('hidden');
+      document.getElementById('uploadPreviewer').classList.add('hidden');
+      document.getElementById('emptyState').classList.remove('hidden');
+      renderExplorer();
+      renderFileList();
+      return true;
+    }
+
+    function navigateToFolder(dir, folderPath = '', pushHistory = true) {
+      const cleanPath = sanitizePathJS(folderPath);
+      if (activeFileId && !showExplorerView(false)) return;
+      if (pushHistory && (dir !== activeDir || cleanPath !== currentFolderPath)) {
+        explorerHistory.push({ dir: activeDir, path: currentFolderPath });
+        if (explorerHistory.length > 40) explorerHistory.shift();
+      }
+      activeDir = dir;
+      currentFolderPath = cleanPath;
+      updateDriveButtonsUI();
+      updateDirectoryLabels();
+      renderExplorer();
+      renderFileList();
+    }
+
+    function updateDriveButtonsUI() {
+      document.querySelectorAll('.dir-btn').forEach(b => {
+        b.className = b.dataset.dir === activeDir
+          ? 'dir-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition bg-violet-600/15 text-violet-300 border border-violet-500/35'
+          : 'dir-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition text-zinc-300 hover:bg-oled-hover border border-transparent';
+      });
+    }
+
     function updateDirectoryLabels() {
       document.getElementById('dir1Label').textContent = vaultConfig.dir1Name;
       document.getElementById('dir2Label').textContent = vaultConfig.dir2Name;
       const targetBadge = document.getElementById('activeDirTargetBadge');
-      if (targetBadge) targetBadge.textContent = activeDir === 'dir1' ? vaultConfig.dir1Name : vaultConfig.dir2Name;
+      if (targetBadge) {
+        const dLabel = getDriveLabel(activeDir);
+        targetBadge.textContent = currentFolderPath ? `${dLabel} / ${currentFolderPath}` : dLabel;
+      }
       const activeFile = allFiles.find(f => f.id === activeFileId);
       if (activeFile) {
-        const dName = activeFile.directory === 'dir1' ? vaultConfig.dir1Name : vaultConfig.dir2Name;
-        document.getElementById('docDirBadge').textContent = dName;
-        document.getElementById('uploadDirBadge').textContent = dName;
+        const dName = getDriveLabel(activeFile.directory);
+        const { folder } = splitFileFolder(activeFile.name);
+        const badge = folder ? `${dName} / ${folder}` : dName;
+        document.getElementById('docDirBadge').textContent = badge;
+        document.getElementById('uploadDirBadge').textContent = badge;
       }
     }
 
     function updateDirCountsAndStorage() {
-      document.getElementById('dir1Count').textContent = allFiles.filter(f => f.directory === 'dir1').length;
-      document.getElementById('dir2Count').textContent = allFiles.filter(f => f.directory === 'dir2').length;
+      document.getElementById('dir1Count').textContent = getRealFilesInDir('dir1').length;
+      document.getElementById('dir2Count').textContent = getRealFilesInDir('dir2').length;
 
       const totalBytes = [...allFiles, ...trashedFiles].reduce((acc, f) => acc + (Number(f.size) || 0), 0);
       const maxBytes = isSupabaseMode() ? 1024 * 1024 * 1024 : 50 * 1024 * 1024;
@@ -1985,16 +2241,47 @@
 
     document.querySelectorAll('.dir-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        activeDir = btn.dataset.dir;
-        document.querySelectorAll('.dir-btn').forEach(b => {
-          b.className = b.dataset.dir === activeDir
-            ? 'dir-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition bg-violet-600/15 text-violet-300 border border-violet-500/35'
-            : 'dir-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition text-zinc-300 hover:bg-oled-hover border border-transparent';
-        });
-        updateDirectoryLabels();
-        renderFileList();
+        navigateToFolder(btn.dataset.dir, '');
+        closeMobileSidebar();
       });
     });
+
+    document.getElementById('openExplorerBtn').addEventListener('click', () => showExplorerView(false));
+    document.getElementById('docBackExplorerBtn').addEventListener('click', () => showExplorerView(false));
+    document.getElementById('uploadBackExplorerBtn').addEventListener('click', () => showExplorerView(false));
+
+    document.getElementById('expBackBtn').addEventListener('click', () => {
+      if (explorerHistory.length === 0) return;
+      const prev = explorerHistory.pop();
+      navigateToFolder(prev.dir, prev.path, false);
+    });
+
+    document.getElementById('expUpBtn').addEventListener('click', () => {
+      if (!currentFolderPath) return;
+      const parts = currentFolderPath.split('/');
+      parts.pop();
+      navigateToFolder(activeDir, parts.join('/'));
+    });
+
+    document.getElementById('expViewGridBtn').addEventListener('click', () => {
+      explorerViewMode = 'grid';
+      document.getElementById('expViewGridBtn').className = 'p-1.5 rounded-md bg-violet-600/30 text-violet-200 transition';
+      document.getElementById('expViewDetailsBtn').className = 'p-1.5 rounded-md text-zinc-400 hover:text-white transition';
+      renderExplorer();
+    });
+    document.getElementById('expViewDetailsBtn').addEventListener('click', () => {
+      explorerViewMode = 'details';
+      document.getElementById('expViewDetailsBtn').className = 'p-1.5 rounded-md bg-violet-600/30 text-violet-200 transition';
+      document.getElementById('expViewGridBtn').className = 'p-1.5 rounded-md text-zinc-400 hover:text-white transition';
+      renderExplorer();
+    });
+
+    document.getElementById('expSortSelect').addEventListener('change', (e) => {
+      explorerSortBy = e.target.value;
+      renderExplorer();
+    });
+    document.getElementById('expSearchInput').addEventListener('input', renderExplorer);
+    document.getElementById('expSearchDeepToggle').addEventListener('change', renderExplorer);
 
     document.querySelectorAll('.type-filter-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -2005,128 +2292,737 @@
             : 'type-filter-btn py-1 rounded-lg font-medium text-zinc-400 hover:text-zinc-200 transition';
         });
         renderFileList();
+        renderExplorer();
       });
     });
 
     document.getElementById('fileSearchInput').addEventListener('input', renderFileList);
 
-    function renderFileList() {
-      const container = document.getElementById('fileListContainer');
-      const q = document.getElementById('fileSearchInput').value.trim().toLowerCase();
-      const filtered = allFiles.filter(f => {
-        if (f.directory !== activeDir) return false;
-        if (activeTypeFilter === 'doc' && f.type !== 'doc') return false;
-        if (activeTypeFilter === 'file' && f.type === 'doc') return false;
-        if (!q) return true;
-        const nameMatch = (f.name || '').toLowerCase().includes(q);
-        const bodyMatch = f.type === 'doc' && typeof f.content === 'string' && f.content.replace(/<[^>]+>/g, ' ').toLowerCase().includes(q);
-        return nameMatch || bodyMatch;
+    function getFileIconInfo(f, displayName) {
+      const isPdf = f.mimeType === 'application/pdf' || /\.pdf$/i.test(displayName);
+      const isImg = (f.mimeType || '').startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(displayName);
+      const isZip = /\.(zip|rar|7z|tar|gz)$/i.test(displayName);
+      const isCode = f.type !== 'doc' && isEditableTextFile(f);
+      if (f.type === 'doc') return { icon: 'file-text', color: 'text-violet-400', label: 'Word Document' };
+      if (isPdf) return { icon: 'file-type-2', color: 'text-rose-400', label: 'PDF Document' };
+      if (isImg) return { icon: 'image', color: 'text-emerald-400', label: 'Image' };
+      if (isCode) return { icon: 'file-code', color: 'text-sky-400', label: 'Code / Text' };
+      if (isZip) return { icon: 'file-archive', color: 'text-amber-400', label: 'Archive' };
+      const ext = displayName.includes('.') ? displayName.split('.').pop().toUpperCase() + ' File' : 'File';
+      return { icon: 'file', color: 'text-zinc-400', label: ext };
+    }
+
+    // Open Move Modal for any file or folder
+    function openMoveModal(target) {
+      if (!isEditUnlocked) { showToast('Unlock Master Edit Mode to move items.', 'warn'); promptUnlockEditMode(); return; }
+      pendingMoveTarget = target;
+      document.getElementById('moveItemTargetLabel').textContent = `Moving ${target.itemType === 'folder' ? 'folder' : 'file'}: "${target.displayName}"`;
+      const dirSel = document.getElementById('moveTargetDirSelect');
+      dirSel.options[0].text = vaultConfig.dir1Name;
+      dirSel.options[1].text = vaultConfig.dir2Name;
+      dirSel.value = target.sourceDirectory || activeDir;
+      populateMoveFolderOptions();
+      document.getElementById('moveItemModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function populateMoveFolderOptions() {
+      const targetDir = document.getElementById('moveTargetDirSelect').value;
+      const sel = document.getElementById('moveTargetFolderSelect');
+      const folders = getAllFolderPaths(targetDir).filter(fp => {
+        if (pendingMoveTarget?.itemType === 'folder' && targetDir === pendingMoveTarget.sourceDirectory) {
+          if (fp === pendingMoveTarget.sourcePath || fp.startsWith(pendingMoveTarget.sourcePath + '/')) return false;
+        }
+        return true;
+      });
+      sel.innerHTML = `<option value="">/ (Root of ${escapeHtml(getDriveLabel(targetDir))})</option>` +
+        folders.map(fp => `<option value="${escapeHtml(fp)}">/ ${escapeHtml(fp)}</option>`).join('');
+    }
+
+    document.getElementById('moveTargetDirSelect').addEventListener('change', populateMoveFolderOptions);
+
+    document.getElementById('moveItemForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!pendingMoveTarget || !isEditUnlocked) return;
+      const targetDirectory = document.getElementById('moveTargetDirSelect').value;
+      const targetFolder = document.getElementById('moveTargetFolderSelect').value;
+      try {
+        await moveExplorerItem(pendingMoveTarget, targetDirectory, targetFolder);
+        document.getElementById('moveItemModal').classList.add('hidden');
+        pendingMoveTarget = null;
+      } catch (err) {
+        showToast(`Move failed: ${err.message}`, 'error');
+      }
+    });
+
+    async function moveExplorerItem(target, targetDirectory, targetFolder) {
+      const cleanTarget = sanitizePathJS(targetFolder);
+      if (isSupabaseMode()) {
+        await supabaseApi('move_item', {
+          itemType: target.itemType,
+          id: target.id,
+          sourceDirectory: target.sourceDirectory,
+          sourcePath: target.sourcePath,
+          targetDirectory,
+          targetFolder: cleanTarget
+        });
+        await refreshSupabaseFiles();
+      } else {
+        if (target.itemType === 'folder') {
+          const leaf = target.sourcePath.split('/').pop();
+          const newBase = joinPath(cleanTarget, leaf);
+          for (const f of allFiles) {
+            if (f.directory === target.sourceDirectory && String(f.name || '').startsWith(target.sourcePath + '/')) {
+              f.directory = targetDirectory;
+              f.name = newBase + f.name.slice(target.sourcePath.length);
+              f.updatedAt = Date.now();
+            }
+          }
+        } else {
+          const f = allFiles.find(x => x.id === target.id);
+          if (f) {
+            const { baseName } = splitFileFolder(f.name);
+            f.directory = targetDirectory;
+            f.name = joinPath(cleanTarget, baseName);
+            f.updatedAt = Date.now();
+          }
+        }
+        renderFileList();
+        updateDirCountsAndStorage();
+      }
+      if (target.itemType === 'folder' && activeDir === target.sourceDirectory &&
+          (currentFolderPath === target.sourcePath || currentFolderPath.startsWith(target.sourcePath + '/'))) {
+        currentFolderPath = '';
+      }
+      renderExplorer();
+      const destLabel = cleanTarget ? `${getDriveLabel(targetDirectory)} / ${cleanTarget}` : getDriveLabel(targetDirectory);
+      showToast(`Moved "${target.displayName}" → ${destLabel}`, 'success');
+    }
+
+    // Create Folder Modal
+    function openNewFolderModal() {
+      const inp = document.getElementById('newFolderNameInput');
+      inp.value = '';
+      const hint = document.getElementById('newFolderLocationHint');
+      if (isEditUnlocked) {
+        hint.textContent = `Location: ${getDriveLabel(activeDir)}${currentFolderPath ? ' / ' + currentFolderPath : ' /'}`;
+      } else {
+        const myF = getMyFolderLabel();
+        const inMine = currentFolderPath === myF || currentFolderPath.startsWith(myF + '/');
+        const loc = inMine ? currentFolderPath : myF;
+        hint.textContent = `Location (Viewer Mode): ${getDriveLabel(activeDir)} / ${loc} /`;
+      }
+      document.getElementById('newFolderModal').classList.remove('hidden');
+      setTimeout(() => inp.focus(), 50);
+    }
+
+    document.getElementById('sidebarNewFolderBtn').addEventListener('click', openNewFolderModal);
+    document.getElementById('expNewFolderBtn').addEventListener('click', openNewFolderModal);
+
+    document.getElementById('newFolderForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const raw = document.getElementById('newFolderNameInput').value.trim();
+      const cleanSub = sanitizePathJS(raw);
+      if (!cleanSub) return;
+
+      let fullFolderPath;
+      if (isEditUnlocked) {
+        fullFolderPath = joinPath(currentFolderPath, cleanSub);
+      } else {
+        const myF = getMyFolderLabel();
+        const inMine = currentFolderPath === myF || currentFolderPath.startsWith(myF + '/');
+        const base = inMine ? currentFolderPath : myF;
+        fullFolderPath = joinPath(base, cleanSub);
+      }
+
+      try {
+        if (isSupabaseMode()) {
+          const res = await supabaseApi('create_folder', { directory: activeDir, path: fullFolderPath });
+          fullFolderPath = res.path || fullFolderPath;
+          await refreshSupabaseFiles();
+        } else {
+          const markerName = `${fullFolderPath}/${FOLDER_MARKER_FILE}`;
+          if (!allFiles.some(f => f.directory === activeDir && f.name === markerName)) {
+            allFiles.unshift({
+              id: 'folder-' + Date.now(),
+              directory: activeDir,
+              name: markerName,
+              type: 'doc',
+              mimeType: FOLDER_MARKER_MIME,
+              content: '',
+              size: 0,
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+              updatedBy: sessionUserName
+            });
+          }
+          renderFileList();
+          updateDirCountsAndStorage();
+        }
+        document.getElementById('newFolderModal').classList.add('hidden');
+        showToast(`Created folder "${fullFolderPath}"`, 'success');
+        navigateToFolder(activeDir, fullFolderPath);
+      } catch (err) {
+        showToast(`Folder error: ${err.message}`, 'error');
+      }
+    });
+
+    // Rename Folder Modal
+    function openRenameFolderModal(directory, oldPath) {
+      if (!isEditUnlocked) { showToast('Unlock Master Edit Mode to rename folders.', 'warn'); promptUnlockEditMode(); return; }
+      pendingRenameFolder = { directory, oldPath };
+      const leaf = oldPath.split('/').pop() || oldPath;
+      document.getElementById('renameFolderOldHint').textContent = `Current path: ${getDriveLabel(directory)} / ${oldPath}`;
+      document.getElementById('renameFolderInput').value = leaf;
+      document.getElementById('renameFolderModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('renameFolderInput').focus(), 50);
+    }
+
+    document.getElementById('renameFolderForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!pendingRenameFolder || !isEditUnlocked) return;
+      const newLeaf = sanitizePathJS(document.getElementById('renameFolderInput').value.trim()).replace(/\//g, ' ');
+      if (!newLeaf) return;
+      const parts = pendingRenameFolder.oldPath.split('/');
+      parts[parts.length - 1] = newLeaf;
+      const newPath = parts.join('/');
+
+      try {
+        if (isSupabaseMode()) {
+          await supabaseApi('rename_folder', {
+            directory: pendingRenameFolder.directory,
+            oldPath: pendingRenameFolder.oldPath,
+            newPath
+          });
+          await refreshSupabaseFiles();
+        } else {
+          for (const f of allFiles) {
+            if (f.directory === pendingRenameFolder.directory && String(f.name || '').startsWith(pendingRenameFolder.oldPath + '/')) {
+              f.name = newPath + f.name.slice(pendingRenameFolder.oldPath.length);
+              f.updatedAt = Date.now();
+            }
+          }
+          renderFileList();
+        }
+        if (activeDir === pendingRenameFolder.directory) {
+          if (currentFolderPath === pendingRenameFolder.oldPath) currentFolderPath = newPath;
+          else if (currentFolderPath.startsWith(pendingRenameFolder.oldPath + '/')) {
+            currentFolderPath = newPath + currentFolderPath.slice(pendingRenameFolder.oldPath.length);
+          }
+        }
+        document.getElementById('renameFolderModal').classList.add('hidden');
+        pendingRenameFolder = null;
+        updateDirectoryLabels();
+        renderExplorer();
+        showToast(`Renamed folder to "${newLeaf}"`, 'success');
+      } catch (err) {
+        showToast(`Rename folder failed: ${err.message}`, 'error');
+      }
+    });
+
+    async function trashEntireFolder(directory, folderPath) {
+      if (!isEditUnlocked) { showToast('Unlock Master Edit Mode to delete folders.', 'warn'); promptUnlockEditMode(); return; }
+      const cnt = countItemsInFolder(directory, folderPath);
+      if (!window.confirm(`Move folder "${folderPath}" (${cnt} file${cnt === 1 ? '' : 's'}) to Trash? You can restore everything from Trash & Recovery.`)) return;
+      try {
+        if (isSupabaseMode()) {
+          await supabaseApi('trash_folder', { directory, path: folderPath });
+          await refreshSupabaseFiles();
+        } else {
+          const tsNow = Date.now();
+          const keep = [];
+          for (const f of allFiles) {
+            if (f.directory === directory && String(f.name || '').startsWith(folderPath + '/')) {
+              trashedFiles.unshift({ ...f, origDir: f.directory, origName: f.name, deletedAt: tsNow });
+            } else keep.push(f);
+          }
+          allFiles = keep;
+          renderFileList(); updateDirCountsAndStorage(); updateTrashBadge();
+        }
+        if (activeDir === directory && (currentFolderPath === folderPath || currentFolderPath.startsWith(folderPath + '/'))) {
+          const p = folderPath.split('/'); p.pop();
+          currentFolderPath = p.join('/');
+        }
+        updateDirectoryLabels();
+        renderExplorer();
+        showToast(`Moved folder "${folderPath}" to Trash.`, 'info');
+      } catch (err) {
+        showToast(`Trash folder failed: ${err.message}`, 'error');
+      }
+    }
+
+    // ==================== RENDER CENTER WINDOWS EXPLORER ====================
+    function renderExplorer() {
+      const bc = document.getElementById('explorerBreadcrumbs');
+      const content = document.getElementById('explorerContent');
+      if (!bc || !content) return;
+
+      document.getElementById('expBackBtn').disabled = explorerHistory.length === 0;
+      document.getElementById('expUpBtn').disabled = !currentFolderPath;
+
+      // 1. Breadcrumbs
+      const driveName = getDriveLabel(activeDir);
+      const segments = currentFolderPath ? currentFolderPath.split('/') : [];
+      let bcHtml = `<button type="button" data-bc="" class="exp-bc-btn px-2 py-0.5 rounded-md hover:bg-oled-hover text-violet-300 font-medium flex items-center gap-1 shrink-0"><i data-lucide="${activeDir === 'dir2' ? 'graduation-cap' : 'folder-lock'}" class="w-3.5 h-3.5"></i> ${escapeHtml(driveName)}</button>`;
+      let acc = '';
+      for (const seg of segments) {
+        acc = acc ? `${acc}/${seg}` : seg;
+        bcHtml += `<i data-lucide="chevron-right" class="w-3 h-3 text-zinc-600 shrink-0"></i><button type="button" data-bc="${escapeHtml(acc)}" class="exp-bc-btn px-2 py-0.5 rounded-md hover:bg-oled-hover ${acc === currentFolderPath ? 'text-white font-semibold bg-oled-card' : 'text-zinc-300'} shrink-0">${escapeHtml(seg)}</button>`;
+      }
+      bc.innerHTML = bcHtml;
+      bc.querySelectorAll('.exp-bc-btn').forEach(btn => {
+        btn.addEventListener('click', () => navigateToFolder(activeDir, btn.dataset.bc));
       });
 
-      if (filtered.length === 0) {
-        container.innerHTML = `<div class="text-center py-10 px-4 text-xs text-zinc-500">No items in this directory.</div>`;
+      // 2. Collect child folders & files for current view
+      const q = (document.getElementById('expSearchInput')?.value || '').trim().toLowerCase();
+      const deepSearch = Boolean(document.getElementById('expSearchDeepToggle')?.checked) && q.length > 0;
+      const myFolder = getMyFolderLabel();
+
+      let childFolders = [];
+      let childFiles = [];
+
+      if (deepSearch) {
+        // Search across entire drive / current subtree
+        const prefix = currentFolderPath ? `${currentFolderPath}/` : '';
+        childFolders = getAllFolderPaths(activeDir)
+          .filter(fp => (!prefix || fp.startsWith(prefix)) && fp.toLowerCase().includes(q))
+          .map(fp => ({ fullPath: fp, name: fp.split('/').pop(), displaySub: fp, count: countItemsInFolder(activeDir, fp) }));
+        childFiles = getRealFilesInDir(activeDir).filter(f => {
+          if (activeTypeFilter === 'doc' && f.type !== 'doc') return false;
+          if (activeTypeFilter === 'file' && f.type === 'doc') return false;
+          if (prefix && !String(f.name || '').startsWith(prefix)) return false;
+          const nm = (f.name || '').toLowerCase().includes(q);
+          const bd = f.type === 'doc' && typeof f.content === 'string' && f.content.replace(/<[^>]+>/g, ' ').toLowerCase().includes(q);
+          return nm || bd;
+        });
+      } else {
+        // Direct children of currentFolderPath (exact Windows Explorer behavior!)
+        const allFolders = getAllFolderPaths(activeDir);
+        const directFolderSet = new Set();
+        for (const fp of allFolders) {
+          if (!currentFolderPath) {
+            directFolderSet.add(fp.split('/')[0]);
+          } else if (fp.startsWith(currentFolderPath + '/')) {
+            const rest = fp.slice(currentFolderPath.length + 1);
+            const firstSeg = rest.split('/')[0];
+            if (firstSeg) directFolderSet.add(`${currentFolderPath}/${firstSeg}`);
+          }
+        }
+        childFolders = Array.from(directFolderSet)
+          .map(fp => ({ fullPath: fp, name: fp.split('/').pop(), displaySub: '', count: countItemsInFolder(activeDir, fp) }))
+          .filter(fo => !q || fo.name.toLowerCase().includes(q));
+
+        childFiles = getRealFilesInDir(activeDir).filter(f => {
+          if (activeTypeFilter === 'doc' && f.type !== 'doc') return false;
+          if (activeTypeFilter === 'file' && f.type === 'doc') return false;
+          const { folder, baseName } = splitFileFolder(f.name);
+          if (folder !== currentFolderPath) return false;
+          if (!q) return true;
+          return baseName.toLowerCase().includes(q);
+        });
+      }
+
+      // Sort folders & files
+      childFolders.sort((a, b) => a.name.localeCompare(b.name));
+      childFiles.sort((a, b) => {
+        const na = splitFileFolder(a.name).baseName;
+        const nb = splitFileFolder(b.name).baseName;
+        if (explorerSortBy === 'newest') return (b.updatedAt || 0) - (a.updatedAt || 0);
+        if (explorerSortBy === 'size') return (b.size || 0) - (a.size || 0);
+        if (explorerSortBy === 'type') return getFileIconInfo(a, na).label.localeCompare(getFileIconInfo(b, nb).label) || na.localeCompare(nb);
+        return na.localeCompare(nb);
+      });
+
+      const totalCount = childFolders.length + childFiles.length;
+      document.getElementById('expStatusLeft').textContent =
+        `${totalCount} item${totalCount === 1 ? '' : 's'} (${childFolders.length} folder${childFolders.length === 1 ? '' : 's'}, ${childFiles.length} file${childFiles.length === 1 ? '' : 's'})`;
+
+      if (totalCount === 0) {
+        content.innerHTML = `
+          <div class="h-full min-h-[300px] flex flex-col items-center justify-center text-center p-8 border-2 border-dashed border-oled-border rounded-2xl bg-oled-panel/40">
+            <div class="w-14 h-14 rounded-2xl bg-oled-card border border-oled-border flex items-center justify-center mb-3">
+              <i data-lucide="folder-open" class="w-7 h-7 text-amber-400"></i>
+            </div>
+            <div class="text-sm font-semibold text-white mb-1">${q ? 'No matching files or folders' : 'This folder is empty'}</div>
+            <p class="text-xs text-zinc-400 max-w-sm mb-4">${q ? 'Try a different search term or enable Subfolders search.' : 'Click New Folder to organize subdirectories, or drag and drop files right here to upload.'}</p>
+            <div class="flex flex-wrap gap-2 justify-center">
+              <button type="button" id="expEmptyNewFolder" class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 text-xs font-medium flex items-center gap-1.5"><i data-lucide="folder-plus" class="w-3.5 h-3.5"></i> New Folder</button>
+              <button type="button" id="expEmptyUpload" class="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-medium flex items-center gap-1.5"><i data-lucide="upload" class="w-3.5 h-3.5"></i> Upload Files</button>
+            </div>
+          </div>`;
+        lucide.createIcons();
+        document.getElementById('expEmptyNewFolder')?.addEventListener('click', openNewFolderModal);
+        document.getElementById('expEmptyUpload')?.addEventListener('click', triggerExplorerUpload);
         return;
       }
 
-      const otherDirName = activeDir === 'dir1' ? vaultConfig.dir2Name : vaultConfig.dir1Name;
-      const myFolder = getMyFolderLabel();
-
-      const masterFiles = [];
-      const folderMap = new Map();
-      for (const f of filtered) {
-        const { folder, baseName } = splitFileFolder(f.name);
-        if (!folder) {
-          masterFiles.push({ file: f, displayName: baseName });
-        } else {
-          if (!folderMap.has(folder)) folderMap.set(folder, []);
-          folderMap.get(folder).push({ file: f, displayName: baseName });
-        }
-      }
-
-      const renderRow = (f, displayName, indented = false) => {
-        const isSelected = f.id === activeFileId;
-        const isPdf = f.mimeType === 'application/pdf' || /\.pdf$/i.test(displayName);
-        const isCode = f.type !== 'doc' && isEditableTextFile(f);
-        const iconName = f.type === 'doc' ? 'file-text' : isPdf ? 'file-type-2' : (f.mimeType?.startsWith('image/') ? 'image' : isCode ? 'file-code' : 'file');
-        const iconColor = f.type === 'doc' ? 'text-violet-400' : isPdf ? 'text-rose-400' : isCode ? 'text-sky-400' : 'text-zinc-400';
-        const dateStr = f.updatedAt ? new Date(f.updatedAt).toLocaleDateString() : '';
-        return `
-          <div data-id="${f.id}" class="file-item group flex items-center justify-between gap-2 ${indented ? 'pl-5 pr-2.5 py-2' : 'px-3 py-2.5'} rounded-xl cursor-pointer transition border ${isSelected ? 'bg-oled-card border-violet-500/45 text-white' : 'bg-transparent border-transparent hover:bg-oled-hover text-zinc-300'}">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <i data-lucide="${iconName}" class="w-4 h-4 shrink-0 ${iconColor}"></i>
+      if (explorerViewMode === 'grid') {
+        const folderCards = childFolders.map(fo => {
+          const isMine = fo.fullPath === myFolder || fo.fullPath.startsWith(myFolder + '/');
+          return `
+            <div data-exp-folder="${escapeHtml(fo.fullPath)}" draggable="${isEditUnlocked ? 'true' : 'false'}"
+              class="exp-folder-card group relative p-3.5 rounded-2xl bg-oled-panel hover:bg-oled-card border ${isMine ? 'border-emerald-500/30' : 'border-oled-border hover:border-amber-500/45'} cursor-pointer transition flex flex-col gap-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="w-10 h-10 rounded-xl ${isMine ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'} flex items-center justify-center shrink-0">
+                  <i data-lucide="folder" class="w-5 h-5"></i>
+                </div>
+                ${isEditUnlocked ? `
+                  <div class="flex items-center gap-0.5 opacity-100 sm:opacity-0 group-hover:opacity-100 transition">
+                    <button data-fren="${escapeHtml(fo.fullPath)}" class="exp-act p-1 rounded-lg hover:bg-oled-hover text-zinc-400 hover:text-amber-300" title="Rename Folder"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                    <button data-fmov="${escapeHtml(fo.fullPath)}" class="exp-act p-1 rounded-lg hover:bg-oled-hover text-zinc-400 hover:text-emerald-300" title="Move Folder"><i data-lucide="folder-input" class="w-3.5 h-3.5"></i></button>
+                    <button data-fdel="${escapeHtml(fo.fullPath)}" class="exp-act p-1 rounded-lg hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400" title="Move Folder to Trash"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                  </div>
+                ` : ''}
+              </div>
               <div class="min-w-0">
-                <div class="text-xs font-medium truncate">${escapeHtml(displayName)}</div>
-                <div class="text-[10px] text-zinc-500">${f.type === 'doc' ? 'Word Doc' : formatBytes(f.size || 0)} · ${dateStr}</div>
+                <div class="text-xs font-semibold text-white truncate" title="${escapeHtml(fo.fullPath)}">${escapeHtml(fo.name)}</div>
+                <div class="text-[10px] text-zinc-500 truncate">${fo.count} file${fo.count === 1 ? '' : 's'}${isMine ? ' · Your Cloud Folder' : ''}</div>
               </div>
-            </div>
-            <div class="flex items-center gap-0.5 opacity-100 sm:opacity-0 group-hover:opacity-100 transition shrink-0">
-              <button data-dl="${f.id}" class="file-act-btn p-1 rounded-lg hover:bg-oled-border text-zinc-400 hover:text-violet-300" title="Download">
-                <i data-lucide="download" class="w-3.5 h-3.5"></i>
-              </button>
-              ${isEditUnlocked ? `
-                <button data-ren="${f.id}" class="file-act-btn p-1 rounded-lg hover:bg-oled-border text-zinc-400 hover:text-amber-300" title="Rename">
-                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-                </button>
-                <button data-mov="${f.id}" class="file-act-btn p-1 rounded-lg hover:bg-oled-border text-zinc-400 hover:text-emerald-300" title="Move to ${escapeHtml(otherDirName)}">
-                  <i data-lucide="folder-input" class="w-3.5 h-3.5"></i>
-                </button>
-                <button data-del="${f.id}" class="file-act-btn p-1 rounded-lg hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400" title="Delete">
-                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                </button>
-              ` : ''}
-            </div>
-          </div>
-        `;
-      };
+            </div>`;
+        }).join('');
 
-      let htmlOut = '';
-      if (masterFiles.length > 0) {
-        if (folderMap.size > 0) {
-          htmlOut += `<div class="px-2 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Shared / Master Files</div>`;
-        }
-        htmlOut += masterFiles.map(x => renderRow(x.file, x.displayName, false)).join('');
-      }
-
-      if (folderMap.size > 0) {
-        htmlOut += `<div class="px-2 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-400/90 flex items-center gap-1.5"><i data-lucide="cloud" class="w-3 h-3"></i> Saved Cloud Folders</div>`;
-        const sortedFolders = Array.from(folderMap.keys()).sort((a, b) => (a === myFolder ? -1 : b === myFolder ? 1 : a.localeCompare(b)));
-        for (const folderName of sortedFolders) {
-          const items = folderMap.get(folderName);
-          const key = `${activeDir}::${folderName}`;
-          const isCollapsed = collapsedFolders.has(key);
-          const isMine = folderName === myFolder;
-          htmlOut += `
-            <div class="rounded-xl border ${isMine ? 'border-emerald-500/30 bg-emerald-950/15' : 'border-oled-border bg-black/40'} overflow-hidden mb-1.5">
-              <button type="button" data-folder-toggle="${escapeHtml(key)}" class="folder-hdr-btn w-full flex items-center justify-between gap-2 px-2.5 py-2 text-xs font-medium ${isMine ? 'text-emerald-300' : 'text-zinc-200'} hover:bg-oled-hover/60 transition">
-                <span class="flex items-center gap-2 min-w-0">
-                  <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 shrink-0 text-zinc-400"></i>
-                  <i data-lucide="folder" class="w-3.5 h-3.5 shrink-0 ${isMine ? 'text-emerald-400' : 'text-violet-400'}"></i>
-                  <span class="truncate">${escapeHtml(folderName)}</span>
-                  ${isMine ? `<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">You</span>` : ''}
-                </span>
-                <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-black border border-oled-border text-zinc-400 shrink-0">${items.length}</span>
-              </button>
-              <div class="${isCollapsed ? 'hidden' : 'p-1 pt-0 space-y-1'}">
-                ${items.map(x => renderRow(x.file, x.displayName, true)).join('')}
+        const fileCards = childFiles.map(f => {
+          const { folder, baseName } = splitFileFolder(f.name);
+          const info = getFileIconInfo(f, baseName);
+          const dateStr = f.updatedAt ? new Date(f.updatedAt).toLocaleDateString() : '';
+          return `
+            <div data-exp-file="${f.id}" draggable="${isEditUnlocked ? 'true' : 'false'}"
+              class="exp-file-card group relative p-3.5 rounded-2xl bg-oled-panel hover:bg-oled-card border border-oled-border hover:border-violet-500/45 cursor-pointer transition flex flex-col gap-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="w-10 h-10 rounded-xl bg-black border border-oled-border flex items-center justify-center shrink-0">
+                  <i data-lucide="${info.icon}" class="w-5 h-5 ${info.color}"></i>
+                </div>
+                <div class="flex items-center gap-0.5 opacity-100 sm:opacity-0 group-hover:opacity-100 transition">
+                  <button data-edl="${f.id}" class="exp-act p-1 rounded-lg hover:bg-oled-hover text-zinc-400 hover:text-violet-300" title="Download"><i data-lucide="download" class="w-3.5 h-3.5"></i></button>
+                  ${isEditUnlocked ? `
+                    <button data-eren="${f.id}" class="exp-act p-1 rounded-lg hover:bg-oled-hover text-zinc-400 hover:text-amber-300" title="Rename"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                    <button data-emov="${f.id}" class="exp-act p-1 rounded-lg hover:bg-oled-hover text-zinc-400 hover:text-emerald-300" title="Move to Folder"><i data-lucide="folder-input" class="w-3.5 h-3.5"></i></button>
+                    <button data-edel="${f.id}" class="exp-act p-1 rounded-lg hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400" title="Move to Trash"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                  ` : ''}
+                </div>
               </div>
-            </div>
-          `;
-        }
-      }
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-zinc-100 truncate" title="${escapeHtml(baseName)}">${escapeHtml(baseName)}</div>
+                <div class="text-[10px] text-zinc-500 truncate">${f.type === 'doc' ? 'Word Doc' : formatBytes(f.size || 0)} · ${dateStr}</div>
+                ${deepSearch && folder ? `<div class="text-[10px] text-violet-400/80 truncate mt-0.5">/${escapeHtml(folder)}</div>` : ''}
+              </div>
+            </div>`;
+        }).join('');
 
-      container.innerHTML = htmlOut;
+        content.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3">${folderCards}${fileCards}</div>`;
+      } else {
+        // Windows Explorer Details View (Table)
+        const folderRows = childFolders.map(fo => {
+          const isMine = fo.fullPath === myFolder || fo.fullPath.startsWith(myFolder + '/');
+          return `
+            <tr data-exp-folder="${escapeHtml(fo.fullPath)}" draggable="${isEditUnlocked ? 'true' : 'false'}" class="exp-folder-card hover:bg-oled-hover/70 cursor-pointer transition">
+              <td class="py-2.5 px-3 font-medium text-white flex items-center gap-2.5">
+                <i data-lucide="folder" class="w-4 h-4 shrink-0 ${isMine ? 'text-emerald-400' : 'text-amber-400'}"></i>
+                <span class="truncate">${escapeHtml(fo.name)}</span>
+                ${isMine ? `<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Your Folder</span>` : ''}
+              </td>
+              <td class="py-2.5 px-3 text-zinc-400">File Folder</td>
+              <td class="py-2.5 px-3 text-zinc-400 font-mono">${fo.count} item${fo.count === 1 ? '' : 's'}</td>
+              <td class="py-2.5 px-3 text-zinc-500">—</td>
+              <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                ${isEditUnlocked ? `
+                  <button data-fren="${escapeHtml(fo.fullPath)}" class="exp-act p-1 rounded hover:bg-oled-border text-zinc-400 hover:text-amber-300" title="Rename Folder"><i data-lucide="pencil" class="w-3.5 h-3.5 inline"></i></button>
+                  <button data-fmov="${escapeHtml(fo.fullPath)}" class="exp-act p-1 rounded hover:bg-oled-border text-zinc-400 hover:text-emerald-300" title="Move Folder"><i data-lucide="folder-input" class="w-3.5 h-3.5 inline"></i></button>
+                  <button data-fdel="${escapeHtml(fo.fullPath)}" class="exp-act p-1 rounded hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400" title="Move to Trash"><i data-lucide="trash-2" class="w-3.5 h-3.5 inline"></i></button>
+                ` : ''}
+              </td>
+            </tr>`;
+        }).join('');
+
+        const fileRows = childFiles.map(f => {
+          const { baseName } = splitFileFolder(f.name);
+          const info = getFileIconInfo(f, baseName);
+          return `
+            <tr data-exp-file="${f.id}" draggable="${isEditUnlocked ? 'true' : 'false'}" class="exp-file-card hover:bg-oled-hover/70 cursor-pointer transition">
+              <td class="py-2.5 px-3 font-medium text-zinc-100 flex items-center gap-2.5">
+                <i data-lucide="${info.icon}" class="w-4 h-4 shrink-0 ${info.color}"></i>
+                <span class="truncate">${escapeHtml(baseName)}</span>
+              </td>
+              <td class="py-2.5 px-3 text-zinc-400">${escapeHtml(info.label)}</td>
+              <td class="py-2.5 px-3 text-zinc-400 font-mono">${formatBytes(f.size || 0)}</td>
+              <td class="py-2.5 px-3 text-zinc-400 font-mono text-[11px] whitespace-nowrap">${f.updatedAt ? formatIST(f.updatedAt) : '—'}</td>
+              <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                <button data-edl="${f.id}" class="exp-act p-1 rounded hover:bg-oled-border text-zinc-400 hover:text-violet-300" title="Download"><i data-lucide="download" class="w-3.5 h-3.5 inline"></i></button>
+                ${isEditUnlocked ? `
+                  <button data-eren="${f.id}" class="exp-act p-1 rounded hover:bg-oled-border text-zinc-400 hover:text-amber-300" title="Rename"><i data-lucide="pencil" class="w-3.5 h-3.5 inline"></i></button>
+                  <button data-emov="${f.id}" class="exp-act p-1 rounded hover:bg-oled-border text-zinc-400 hover:text-emerald-300" title="Move to Folder"><i data-lucide="folder-input" class="w-3.5 h-3.5 inline"></i></button>
+                  <button data-edel="${f.id}" class="exp-act p-1 rounded hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400" title="Move to Trash"><i data-lucide="trash-2" class="w-3.5 h-3.5 inline"></i></button>
+                ` : ''}
+              </td>
+            </tr>`;
+        }).join('');
+
+        content.innerHTML = `
+          <div class="rounded-2xl border border-oled-border bg-oled-panel overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-oled-border text-zinc-400 bg-black/50">
+                  <th class="py-2.5 px-3">Name</th>
+                  <th class="py-2.5 px-3">Type</th>
+                  <th class="py-2.5 px-3">Size</th>
+                  <th class="py-2.5 px-3">Date Modified</th>
+                  <th class="py-2.5 px-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-oled-border">${folderRows}${fileRows}</tbody>
+            </table>
+          </div>`;
+      }
 
       lucide.createIcons();
 
-      container.querySelectorAll('.folder-hdr-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const k = btn.dataset.folderToggle;
+      // Wire folder cards (click to open + drag-and-drop drop target!)
+      content.querySelectorAll('.exp-folder-card').forEach(el => {
+        const fPath = el.dataset.expFolder;
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('.exp-act')) return;
+          navigateToFolder(activeDir, fPath);
+        });
+        el.addEventListener('dragstart', (e) => {
+          if (!isEditUnlocked) return;
+          e.dataTransfer.setData('application/x-vault-drag', JSON.stringify({ itemType: 'folder', sourceDirectory: activeDir, sourcePath: fPath, displayName: fPath.split('/').pop() }));
+        });
+        el.addEventListener('dragover', (e) => {
+          if (!isEditUnlocked) return;
+          e.preventDefault();
+          e.stopPropagation();
+          el.classList.add('exp-folder-drop-target');
+        });
+        el.addEventListener('dragleave', () => el.classList.remove('exp-folder-drop-target'));
+        el.addEventListener('drop', async (e) => {
+          el.classList.remove('exp-folder-drop-target');
+          if (!isEditUnlocked) return;
+          const payload = e.dataTransfer.getData('application/x-vault-drag');
+          if (payload) {
+            e.preventDefault();
+            e.stopPropagation();
+            try {
+              const dragged = JSON.parse(payload);
+              await moveExplorerItem(dragged, activeDir, fPath);
+            } catch (err) { showToast(`Move failed: ${err.message}`, 'error'); }
+          } else if (e.dataTransfer?.files?.length) {
+            e.preventDefault();
+            e.stopPropagation();
+            await handleFileUploads(e.dataTransfer.files, fPath);
+          }
+        });
+      });
+
+      // Wire file cards (click to open + draggable into folders!)
+      content.querySelectorAll('.exp-file-card').forEach(el => {
+        const fId = el.dataset.expFile;
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('.exp-act')) return;
+          openFile(fId);
+        });
+        el.addEventListener('dragstart', (e) => {
+          if (!isEditUnlocked) return;
+          const f = allFiles.find(x => x.id === fId);
+          if (!f) return;
+          e.dataTransfer.setData('application/x-vault-drag', JSON.stringify({
+            itemType: 'file', id: f.id, sourceDirectory: f.directory, displayName: splitFileFolder(f.name).baseName
+          }));
+        });
+      });
+
+      // Wire action buttons
+      content.querySelectorAll('[data-fren]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); openRenameFolderModal(activeDir, b.dataset.fren); }));
+      content.querySelectorAll('[data-fmov]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); openMoveModal({ itemType: 'folder', sourceDirectory: activeDir, sourcePath: b.dataset.fmov, displayName: b.dataset.fmov.split('/').pop() }); }));
+      content.querySelectorAll('[data-fdel]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); trashEntireFolder(activeDir, b.dataset.fdel); }));
+
+      content.querySelectorAll('[data-edl]').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); const f = allFiles.find(x => x.id === b.dataset.edl); if (f) downloadFile(f); }));
+      content.querySelectorAll('[data-eren]').forEach(b => b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const f = allFiles.find(x => x.id === b.dataset.eren);
+        if (f) {
+          pendingRenameId = f.id;
+          document.getElementById('renameInput').value = splitFileFolder(f.name).baseName;
+          document.getElementById('renameModal').classList.remove('hidden');
+          setTimeout(() => document.getElementById('renameInput').focus(), 50);
+        }
+      }));
+      content.querySelectorAll('[data-emov]').forEach(b => b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const f = allFiles.find(x => x.id === b.dataset.emov);
+        if (f) openMoveModal({ itemType: 'file', id: f.id, sourceDirectory: f.directory, displayName: splitFileFolder(f.name).baseName });
+      }));
+      content.querySelectorAll('[data-edel]').forEach(b => b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const f = allFiles.find(x => x.id === b.dataset.edel);
+        if (f) {
+          pendingDeleteId = f.id;
+          document.getElementById('deleteTargetName').textContent = splitFileFolder(f.name).baseName;
+          document.getElementById('deleteModal').classList.remove('hidden');
+        }
+      }));
+    }
+
+    // Drag & Drop files from Windows PC onto the main Explorer canvas -> uploads straight into currentFolderPath!
+    const explorerCanvas = document.getElementById('explorerContent');
+    explorerCanvas.addEventListener('dragover', (e) => {
+      if (e.dataTransfer?.types?.includes('Files')) {
+        e.preventDefault();
+        explorerCanvas.classList.add('drop-active');
+      }
+    });
+    explorerCanvas.addEventListener('dragleave', () => explorerCanvas.classList.remove('drop-active'));
+    explorerCanvas.addEventListener('drop', async (e) => {
+      explorerCanvas.classList.remove('drop-active');
+      if (e.dataTransfer?.files?.length) {
+        e.preventDefault();
+        if (isEditUnlocked) await handleFileUploads(e.dataTransfer.files, currentFolderPath);
+        else await handleUserFolderPush(e.dataTransfer.files);
+      }
+    });
+
+    // ==================== LEFT SIDEBAR NAVIGATION TREE ====================
+    function renderFileList() {
+      const container = document.getElementById('fileListContainer');
+      const q = document.getElementById('fileSearchInput').value.trim().toLowerCase();
+      const myFolder = getMyFolderLabel();
+
+      // If user typed in sidebar search, show flat search hits
+      if (q) {
+        const hits = getRealFilesInDir(activeDir).filter(f => {
+          if (activeTypeFilter === 'doc' && f.type !== 'doc') return false;
+          if (activeTypeFilter === 'file' && f.type === 'doc') return false;
+          const nm = (f.name || '').toLowerCase().includes(q);
+          const bd = f.type === 'doc' && typeof f.content === 'string' && f.content.replace(/<[^>]+>/g, ' ').toLowerCase().includes(q);
+          return nm || bd;
+        });
+        if (hits.length === 0) {
+          container.innerHTML = `<div class="text-center py-8 px-4 text-xs text-zinc-500">No matches for "${escapeHtml(q)}".</div>`;
+          return;
+        }
+        container.innerHTML = hits.map(f => {
+          const { folder, baseName } = splitFileFolder(f.name);
+          const info = getFileIconInfo(f, baseName);
+          return `
+            <div data-id="${f.id}" class="file-item flex items-center gap-2 px-3 py-2 rounded-xl cursor-pointer transition border ${f.id === activeFileId ? 'bg-oled-card border-violet-500/45 text-white' : 'border-transparent hover:bg-oled-hover text-zinc-300'}">
+              <i data-lucide="${info.icon}" class="w-4 h-4 shrink-0 ${info.color}"></i>
+              <div class="min-w-0 flex-1">
+                <div class="text-xs font-medium truncate">${escapeHtml(baseName)}</div>
+                <div class="text-[10px] text-zinc-500 truncate">${folder ? '/' + escapeHtml(folder) : '/'}</div>
+              </div>
+            </div>`;
+        }).join('');
+        lucide.createIcons();
+        container.querySelectorAll('.file-item').forEach(el => el.addEventListener('click', () => { openFile(el.dataset.id); closeMobileSidebar(); }));
+        return;
+      }
+
+      // Build nested Folder Tree + root files (Windows Explorer Navigation Pane)
+      const allFolders = getAllFolderPaths(activeDir);
+      const rootNode = { path: '', name: getDriveLabel(activeDir), children: new Map(), files: [] };
+
+      for (const fp of allFolders) {
+        const parts = fp.split('/');
+        let curr = rootNode;
+        let acc = '';
+        for (const seg of parts) {
+          acc = acc ? `${acc}/${seg}` : seg;
+          if (!curr.children.has(seg)) curr.children.set(seg, { path: acc, name: seg, children: new Map(), files: [] });
+          curr = curr.children.get(seg);
+        }
+      }
+
+      for (const f of getRealFilesInDir(activeDir)) {
+        if (activeTypeFilter === 'doc' && f.type !== 'doc') continue;
+        if (activeTypeFilter === 'file' && f.type === 'doc') continue;
+        const { folder } = splitFileFolder(f.name);
+        let curr = rootNode;
+        if (folder) {
+          for (const seg of folder.split('/')) {
+            if (!curr.children.has(seg)) break;
+            curr = curr.children.get(seg);
+          }
+        }
+        curr.files.push(f);
+      }
+
+      function renderTreeNode(node, depth = 0) {
+        let out = '';
+        const sortedKids = Array.from(node.children.values()).sort((a, b) => {
+          if (depth === 0) {
+            if (a.name === myFolder) return -1;
+            if (b.name === myFolder) return 1;
+          }
+          return a.name.localeCompare(b.name);
+        });
+
+        for (const kid of sortedKids) {
+          const key = `${activeDir}::${kid.path}`;
+          const isCollapsed = collapsedFolders.has(key);
+          const isActiveFolder = !activeFileId && currentFolderPath === kid.path;
+          const isMine = kid.path === myFolder;
+          const cnt = countItemsInFolder(activeDir, kid.path);
+          const pad = Math.min(48, depth * 14);
+          out += `
+            <div>
+              <div style="padding-left:${pad + 6}px" class="flex items-center justify-between gap-1 pr-2 py-1.5 rounded-lg cursor-pointer transition ${isActiveFolder ? 'bg-violet-600/20 text-white border border-violet-500/35' : 'text-zinc-300 hover:bg-oled-hover border border-transparent'}">
+                <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                  <button type="button" data-tree-toggle="${escapeHtml(key)}" class="tree-toggle-btn p-0.5 text-zinc-500 hover:text-white shrink-0">
+                    <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3 h-3"></i>
+                  </button>
+                  <button type="button" data-tree-open="${escapeHtml(kid.path)}" class="tree-open-btn flex items-center gap-1.5 min-w-0 flex-1 text-left">
+                    <i data-lucide="folder" class="w-3.5 h-3.5 shrink-0 ${isMine ? 'text-emerald-400' : 'text-amber-400'}"></i>
+                    <span class="text-xs font-medium truncate">${escapeHtml(kid.name)}</span>
+                  </button>
+                </div>
+                <span class="text-[10px] text-zinc-500 font-mono shrink-0">${cnt}</span>
+              </div>
+              <div class="${isCollapsed ? 'hidden' : ''}">
+                ${renderTreeNode(kid, depth + 1)}
+              </div>
+            </div>`;
+        }
+
+        // Render files directly inside this node
+        const sortedFiles = [...node.files].sort((a, b) => splitFileFolder(a.name).baseName.localeCompare(splitFileFolder(b.name).baseName));
+        for (const f of sortedFiles) {
+          const { baseName } = splitFileFolder(f.name);
+          const info = getFileIconInfo(f, baseName);
+          const pad = Math.min(54, depth * 14 + (depth > 0 ? 18 : 8));
+          const isSelected = f.id === activeFileId;
+          out += `
+            <div data-id="${f.id}" style="padding-left:${pad}px" class="file-item group flex items-center justify-between gap-1.5 pr-2 py-1.5 rounded-lg cursor-pointer transition border ${isSelected ? 'bg-oled-card border-violet-500/45 text-white' : 'border-transparent hover:bg-oled-hover text-zinc-300'}">
+              <div class="flex items-center gap-2 min-w-0">
+                <i data-lucide="${info.icon}" class="w-3.5 h-3.5 shrink-0 ${info.color}"></i>
+                <span class="text-xs truncate">${escapeHtml(baseName)}</span>
+              </div>
+              <button data-dl="${f.id}" class="file-act-btn opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-oled-border text-zinc-400 hover:text-violet-300 shrink-0" title="Download">
+                <i data-lucide="download" class="w-3 h-3"></i>
+              </button>
+            </div>`;
+        }
+        return out;
+      }
+
+      const treeHtml = renderTreeNode(rootNode, 0);
+      container.innerHTML = treeHtml || `<div class="text-center py-8 px-4 text-xs text-zinc-500">Empty drive. Click New Folder or Upload.</div>`;
+      lucide.createIcons();
+
+      container.querySelectorAll('.tree-toggle-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const k = btn.dataset.treeToggle;
           if (collapsedFolders.has(k)) collapsedFolders.delete(k);
           else collapsedFolders.add(k);
           renderFileList();
         });
       });
-
+      container.querySelectorAll('.tree-open-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          navigateToFolder(activeDir, btn.dataset.treeOpen);
+          closeMobileSidebar();
+        });
+      });
       container.querySelectorAll('.file-item').forEach(item => {
         item.addEventListener('click', (e) => {
           if (e.target.closest('.file-act-btn')) return;
@@ -2141,46 +3037,11 @@
           if (file) downloadFile(file);
         });
       });
-      container.querySelectorAll('[data-ren]').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const file = allFiles.find(f => f.id === btn.dataset.ren);
-          if (file) {
-            pendingRenameId = file.id;
-            document.getElementById('renameInput').value = file.name;
-            document.getElementById('renameModal').classList.remove('hidden');
-            setTimeout(() => document.getElementById('renameInput').focus(), 50);
-          }
-        });
-      });
-      container.querySelectorAll('[data-mov]').forEach(btn => {
-        btn.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          const file = allFiles.find(f => f.id === btn.dataset.mov);
-          if (!file || !isEditUnlocked) return;
-          const targetDir = file.directory === 'dir1' ? 'dir2' : 'dir1';
-          const targetDirName = targetDir === 'dir1' ? vaultConfig.dir1Name : vaultConfig.dir2Name;
-          try {
-            await persistFileUpdate(file.id, { directory: targetDir, updatedAt: Date.now() });
-            if (activeFileId === file.id) updateDirectoryLabels();
-            await logAction('MOVE', `Moved ${file.name} -> ${targetDirName}`);
-            showToast(`Moved "${file.name}" to ${targetDirName}`, 'success');
-          } catch (err) {
-            showToast(`Move failed: ${err.message}`, 'error');
-          }
-        });
-      });
-      container.querySelectorAll('[data-del]').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const file = allFiles.find(f => f.id === btn.dataset.del);
-          if (file) {
-            pendingDeleteId = file.id;
-            document.getElementById('deleteTargetName').textContent = file.name;
-            document.getElementById('deleteModal').classList.remove('hidden');
-          }
-        });
-      });
+
+      // Keep main Explorer synced whenever Explorer is visible
+      if (!document.getElementById('emptyState').classList.contains('hidden')) {
+        renderExplorer();
+      }
     }
 
     // ==================== PERSISTENCE HELPERS (ATOMIC TWO-PHASE + SOFT TRASH) ====================
@@ -2346,7 +3207,7 @@
     }
 
     // TWO-PHASE ATOMIC PUSH TO MANDATORY LOGIN-NAME CLOUD FOLDER (zero data loss on dropped Wi-Fi!)
-    async function pushFileToUserFolder(blobOrFile, rawName, mimeType = 'application/octet-stream', overwriteOwnId = null) {
+    async function pushFileToUserFolder(blobOrFile, rawName, mimeType = 'application/octet-stream', overwriteOwnId = null, subFolder = '') {
       const folder = getMyFolderLabel();
       const { baseName } = splitFileFolder(rawName || blobOrFile.name || 'file');
       const targetFull = `${folder}/${baseName}`;
@@ -2385,6 +3246,7 @@
         const committed = await supabaseApi('commit_user_upload', {
           directory: activeDir,
           name: baseName,
+          subFolder: subFolder || undefined,
           mimeType: mimeType || blobOrFile.type || 'application/octet-stream',
           sizeBytes: blobOrFile.size,
           storagePath: prep.storagePath,
@@ -2456,13 +3318,14 @@
     // ==================== CREATE, IMPORT .DOCX, UPLOAD, OPEN, SAVE ====================
     async function createNewDocument(title = 'Untitled Document', htmlContent = '<h1>Untitled Document</h1><p>Start writing here...</p>') {
       if (!isEditUnlocked) {
-        showToast('Unlock Edit Mode to create documents.', 'warn');
+        showToast('Unlock Master Edit Mode to create master docs (or edit any doc and Save → your folder).', 'warn');
         promptUnlockEditMode();
         return;
       }
+      const fullTitle = title.includes('/') ? sanitizePathJS(title) : joinPath(currentFolderPath, title);
       const cleanHtml = sanitizeHtml(htmlContent);
       const newDoc = {
-        name: title,
+        name: fullTitle,
         directory: activeDir,
         type: 'doc',
         mimeType: 'text/html',
@@ -2533,35 +3396,43 @@
       }
     });
 
-    document.getElementById('uploadFileBtn').addEventListener('click', () => {
-      if (!isEditUnlocked) {
-        showToast('Unlock Edit Mode to upload files.', 'warn');
-        promptUnlockEditMode();
-        return;
+    function triggerExplorerUpload() {
+      if (isEditUnlocked) {
+        document.getElementById('hiddenFileInput').click();
+      } else {
+        document.getElementById('hiddenUserPushInput').click();
       }
-      document.getElementById('hiddenFileInput').click();
+    }
+
+    document.getElementById('uploadFileBtn').addEventListener('click', triggerExplorerUpload);
+    document.getElementById('expUploadFilesBtn').addEventListener('click', triggerExplorerUpload);
+    document.getElementById('expUploadFolderBtn').addEventListener('click', () => {
+      document.getElementById('hiddenFolderUploadInput').click();
     });
 
-    async function handleFileUploads(fileList) {
+    async function handleFileUploads(fileList, targetFolderOverride = null, preserveRelPath = false) {
       const files = Array.from(fileList || []);
       if (files.length === 0) return;
       if (!isEditUnlocked) {
-        showToast('Unlock Edit Mode first to upload files.', 'warn');
-        promptUnlockEditMode();
+        await handleUserFolderPush(files, preserveRelPath);
         return;
       }
-      const targetName = activeDir === 'dir1' ? vaultConfig.dir1Name : vaultConfig.dir2Name;
-      let lastCreated = null;
+      const baseFolder = targetFolderOverride !== null ? sanitizePathJS(targetFolderOverride) : currentFolderPath;
+      const driveName = getDriveLabel(activeDir);
+      let uploadedCount = 0;
+
       for (const file of files) {
         if (!isSupabaseMode() && file.size > 700 * 1024) {
-          showToast(`"${file.name}" is ${formatBytes(file.size)}. Sandbox max is 700 KB.`, 'error');
+          showToast(`"${file.name}" is ${formatBytes(file.size)}. Local preview max is 700 KB.`, 'error');
           continue;
         }
+        const relPath = preserveRelPath && file.webkitRelativePath ? sanitizePathJS(file.webkitRelativePath) : file.name;
+        const fullName = joinPath(baseFolder, relPath);
         if (isSupabaseMode()) {
           try {
-            showToast(`Uploading "${file.name}" to ${targetName}...`, 'info');
+            showToast(`Uploading "${relPath}"...`, 'info');
             const uploadObj = {
-              name: file.name,
+              name: fullName,
               directory: activeDir,
               type: 'upload',
               mimeType: file.type || 'application/octet-stream',
@@ -2569,15 +3440,15 @@
               updatedAt: Date.now(),
               updatedBy: sessionUserName
             };
-            lastCreated = await persistNewUpload(uploadObj, file);
-            showToast(`Uploaded "${file.name}" → ${targetName}`, 'success');
+            await persistNewUpload(uploadObj, file);
+            uploadedCount++;
           } catch (err) {
             showToast(`Upload failed (${file.name}): ${err.message}`, 'error');
           }
         } else {
           const dataUrl = await blobToDataURL(file);
           const uploadObj = {
-            name: file.name,
+            name: fullName,
             directory: activeDir,
             type: 'upload',
             mimeType: file.type || 'application/octet-stream',
@@ -2587,17 +3458,23 @@
             updatedAt: Date.now(),
             updatedBy: sessionUserName
           };
-          lastCreated = await persistNewUpload(uploadObj);
-          await logAction('UPLOAD', `${activeDir}/${file.name}`);
-          showToast(`Uploaded "${file.name}" → ${targetName}`, 'success');
+          await persistNewUpload(uploadObj);
+          uploadedCount++;
         }
       }
-      if (lastCreated) openFile(lastCreated.id, lastCreated);
+      if (uploadedCount > 0) {
+        renderExplorer();
+        showToast(`Uploaded ${uploadedCount} file${uploadedCount === 1 ? '' : 's'} → ${driveName}${baseFolder ? '/' + baseFolder : ''}`, 'success');
+      }
     }
 
     document.getElementById('hiddenFileInput').addEventListener('change', async (e) => {
-      const files = e.target.files;
-      await handleFileUploads(files);
+      await handleFileUploads(e.target.files, currentFolderPath, false);
+      e.target.value = '';
+    });
+
+    document.getElementById('hiddenFolderUploadInput').addEventListener('change', async (e) => {
+      await handleFileUploads(e.target.files, currentFolderPath, true);
       e.target.value = '';
     });
 
@@ -2606,23 +3483,33 @@
       document.getElementById('hiddenUserPushInput').click();
     });
 
-    async function handleUserFolderPush(fileList) {
+    async function handleUserFolderPush(fileList, preserveRelPath = false) {
       const files = Array.from(fileList || []);
       if (files.length === 0) return;
-      const folder = getMyFolderLabel();
-      let lastId = null;
+      const myF = getMyFolderLabel();
+      const inMine = currentFolderPath === myF || currentFolderPath.startsWith(myF + '/');
+      const baseSub = inMine ? currentFolderPath : '';
+      let pushedCount = 0;
+
       for (const f of files) {
         try {
-          showToast(`Pushing "${f.name}" → ${folder}/...`, 'info');
-          const res = await pushFileToUserFolder(f, f.name, f.type || 'application/octet-stream');
+          let subFolder = baseSub;
+          if (preserveRelPath && f.webkitRelativePath) {
+            const relDir = splitFileFolder(sanitizePathJS(f.webkitRelativePath)).folder;
+            subFolder = joinPath(baseSub, relDir);
+          }
+          showToast(`Pushing "${f.name}" → ${myF}/...`, 'info');
+          const res = await pushFileToUserFolder(f, f.name, f.type || 'application/octet-stream', null, subFolder);
           if (!res) continue;
-          lastId = res.id;
-          showToast(`Saved to cloud folder "${res.folder}/${splitFileFolder(res.name).baseName}"`, 'success');
+          pushedCount++;
         } catch (err) {
           showToast(`Push failed (${f.name}): ${err.message}`, 'error');
         }
       }
-      if (lastId) await openFile(lastId);
+      if (pushedCount > 0) {
+        renderExplorer();
+        showToast(`Pushed ${pushedCount} file${pushedCount === 1 ? '' : 's'} → ${myF}/`, 'success');
+      }
     }
 
     document.getElementById('hiddenUserPushInput').addEventListener('change', async (e) => {
@@ -2828,7 +3715,7 @@
       const ta = document.getElementById('inlineTextEditor');
       const text = ta ? ta.value : activeTextFileContent;
       const { folder, baseName } = splitFileFolder(file.name);
-      const overwriteId = folder === getMyFolderLabel() ? file.id : null;
+      const overwriteId = getRootSegment(file.name) === getMyFolderLabel() ? file.id : null;
       const blob = new Blob([text], { type: file.mimeType || 'text/plain' });
       try {
         showToast(`Pushing "${baseName}" → ${getMyFolderLabel()}/...`, 'info');
@@ -2851,7 +3738,7 @@
       e.target.value = '';
       if (!picked) return;
       const current = allFiles.find(f => f.id === activeFileId);
-      const overwriteId = current && splitFileFolder(current.name).folder === getMyFolderLabel() && splitFileFolder(current.name).baseName === picked.name
+      const overwriteId = current && getRootSegment(current.name) === getMyFolderLabel() && splitFileFolder(current.name).baseName === picked.name
         ? current.id
         : null;
       try {
@@ -2973,18 +3860,22 @@
       e.preventDefault();
       if (!isEditUnlocked || !pendingRenameId) return;
       const file = allFiles.find(f => f.id === pendingRenameId);
-      const newName = document.getElementById('renameInput').value.trim();
-      if (!file || !newName) return;
+      const rawNew = document.getElementById('renameInput').value.trim();
+      if (!file || !rawNew) return;
+      const { folder } = splitFileFolder(file.name);
+      const cleanBase = sanitizePathJS(rawNew).replace(/\//g, ' ');
+      const fullNewName = joinPath(folder, cleanBase);
       try {
-        await persistFileUpdate(file.id, { name: newName, updatedAt: Date.now() });
+        await persistFileUpdate(file.id, { name: fullNewName, updatedAt: Date.now() });
         if (activeFileId === file.id) {
-          if (file.type === 'doc') document.getElementById('docTitleInput').value = newName;
-          else document.getElementById('uploadFileName').textContent = newName;
+          if (file.type === 'doc') document.getElementById('docTitleInput').value = cleanBase;
+          else document.getElementById('uploadFileName').textContent = cleanBase;
         }
-        await logAction('RENAME', `Renamed -> ${newName}`);
+        await logAction('RENAME', `Renamed -> ${fullNewName}`);
         pendingRenameId = null;
         document.getElementById('renameModal').classList.add('hidden');
-        showToast(`Renamed to "${newName}"`, 'success');
+        renderExplorer();
+        showToast(`Renamed to "${cleanBase}"`, 'success');
       } catch (err) {
         showToast(`Rename failed: ${err.message}`, 'error');
       }
@@ -3605,7 +4496,7 @@
 
     // ==================== 4. BUILT-IN WORD & PDF CONVERTER TOOLBOX ====================
     function openPdfToolbox() {
-      const vaultDocs = allFiles.filter(f => f.type === 'doc');
+      const vaultDocs = allFiles.filter(f => f.type === 'doc' && !isFolderMarker(f));
       const vaultPdfs = allFiles.filter(f => f.mimeType === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
 
       document.getElementById('word2pdfVaultSelect').innerHTML =
@@ -4489,7 +5380,7 @@
                 renderFileList(); updateDirCountsAndStorage(); updateTrashBadge();
               }
             }
-            renderTrashList();
+            renderTrashList(); renderExplorer();
             showToast('File restored from Trash.', 'success');
           } catch (err) {
             showToast(`Restore failed: ${err.message}`, 'error');
